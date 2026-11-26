@@ -154,6 +154,26 @@ select { min-width: 180px; }
 .tab:hover { color: var(--dark); transform: translateX(2px); }
 .tab.active { color: var(--dark); background: var(--gold-soft); border-left-color: var(--gold); font-weight: 700; border-radius: .8rem; box-shadow: 4px 5px 10px rgba(196, 186, 158, .42), -3px -3px 8px var(--shadow-light); }
 .developer-sync { display: flex; flex-direction: column; gap: .2rem; margin-top: .5rem; }
+.data-watermark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.45rem;
+  margin-top: auto;
+  padding: .55rem .2rem;
+  border: 0;
+  color: rgba(165, 173, 169, .38);
+  font-size: .66rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: .13em;
+  text-align: left;
+  pointer-events: none;
+  user-select: none;
+}
+[data-theme="dark"] .data-watermark { color: rgba(232, 238, 235, .42); }
+.data-watermark span + span { margin-top: .22rem; }
 .sidebar-section-toggle,
 .sync-action {
   display: flex;
