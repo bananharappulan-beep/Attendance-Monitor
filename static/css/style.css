@@ -158,21 +158,23 @@ select { min-width: 180px; }
   display: flex;
   flex-direction: column;
   justify-content: center;
+  flex: 0 0 auto;
   width: 100%;
   min-height: 3.45rem;
   margin-top: auto;
   padding: .55rem .2rem;
   border: 0;
-  color: rgba(165, 173, 169, .38);
-  font-size: .66rem;
+  background: var(--surface);
+  color: rgba(165, 173, 169, .48);
+  font-size: .68rem;
   font-weight: 800;
   line-height: 1.15;
-  letter-spacing: .13em;
+  letter-spacing: .11em;
   text-align: left;
   pointer-events: none;
   user-select: none;
 }
-[data-theme="dark"] .data-watermark { color: rgba(232, 238, 235, .42); }
+[data-theme="dark"] .data-watermark { color: rgba(232, 238, 235, .52); }
 .data-watermark span + span { margin-top: .22rem; }
 .sidebar-section-toggle,
 .sync-action {
