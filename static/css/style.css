@@ -174,7 +174,6 @@ select { min-width: 180px; }
   pointer-events: none;
   user-select: none;
 }
-.app-layout:has(#daily:not(.hidden)) .data-watermark { margin-top: .5rem; }
 [data-theme="dark"] .data-watermark { color: rgba(232, 238, 235, .52); }
 .data-watermark span + span { margin-top: .22rem; }
 .sidebar-section-toggle,
