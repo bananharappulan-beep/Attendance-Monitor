@@ -183,6 +183,8 @@
 .sidebar::-webkit-scrollbar-track { background: transparent; }
 /* Keep the sidebar the same viewport-sized panel on every desktop view. */
 .app-layout .sidebar { position: static; height: calc(100vh - 8rem); min-height: 520px; max-height: none; }
+/* On the dashboard, match the graph-card area exactly. */
+.app-layout:has(#dashboard:not(.hidden)) .sidebar { height: 0; min-height: 100%; }
 @media (max-width: 760px) {
   .app-layout .sidebar, .app-layout:has(#dashboard:not(.hidden)) .sidebar { position: static; height: auto; min-height: 0; max-height: none; overflow-y: visible; }
 }
