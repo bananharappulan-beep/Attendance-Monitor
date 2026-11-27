@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Attendance Monitor</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='24') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='28') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v='4') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/punchin.css', v='7') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css', v='10') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css', v='11') }}">
 </head>
 <body>
 <div class="container">
@@ -120,12 +120,12 @@
         <button data-tab="inactive" class="tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0M19 5l2 2-4 4"/></svg>Inactive Employees</button>
         <button data-tab="summary" class="tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg>Overall Summary</button>
         <div id="reportsGroup" class="reports-group">
-          <button id="reportsToggle" class="sidebar-section-toggle" type="button" aria-expanded="true" aria-controls="reportsOptions">
+          <button id="reportsToggle" class="sidebar-section-toggle" type="button" aria-expanded="false" aria-controls="reportsOptions">
             <svg class="ui-icon sync-section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>
             <span>Insights</span>
             <svg class="ui-icon sync-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
           </button>
-          <div id="reportsOptions" class="reports-options">
+          <div id="reportsOptions" class="reports-options" hidden>
             <button data-tab="monthly" class="tab"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>Monthly Status</button>
           </div>
         </div>
@@ -326,7 +326,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highcharts/11.4.8/highcharts.js"></script>
 <script src="{{ url_for('static', filename='js/auth-ui.js', v='8') }}"></script>
-<script src="{{ url_for('static', filename='js/app.js', v='35') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js', v='36') }}"></script>
 <script src="{{ url_for('static', filename='js/punchin.js', v='13') }}"></script>
 <script src="{{ url_for('static', filename='js/punchout.js', v='2') }}"></script>
 <script src="{{ url_for('static', filename='js/monthly.js', v='2') }}"></script>

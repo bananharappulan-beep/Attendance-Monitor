@@ -915,7 +915,6 @@ function showTab(tab) {
   document.querySelectorAll('.tab[data-tab]').forEach(button =>
     button.classList.toggle('active', button.dataset.tab === tab)
   );
-  setReportsOpen(true);
   $('exportPdf').classList.toggle('hidden', tab !== 'daily');
   $('exportAll').classList.toggle('hidden', tab !== 'daily');
   $('exportMatrixPdf').classList.toggle('hidden', tab !== 'matrix');

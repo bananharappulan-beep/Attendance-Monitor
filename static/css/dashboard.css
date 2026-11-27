@@ -181,10 +181,10 @@
 .sidebar::-webkit-scrollbar { width: 6px; }
 .sidebar::-webkit-scrollbar-thumb { background: var(--gold, #c9a24b); border-radius: 99px; }
 .sidebar::-webkit-scrollbar-track { background: transparent; }
-/* other tabs: sidebar stays in view and scrolls on its own when it is taller than the window */
-.app-layout .sidebar { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); }
-/* dashboard: sidebar is exactly as tall as the dashboard and scrolls inside it */
-.app-layout:has(#dashboard:not(.hidden)) .sidebar { position: static; height: 0; min-height: 100%; max-height: none; }
+/* Keep the sidebar within the workspace height so it ends alongside the active content. */
+.app-layout .sidebar { position: static; height: auto; max-height: none; }
+/* Dashboard content has a fixed viewport-relative height, shared by the sidebar. */
+.app-layout:has(#dashboard:not(.hidden)) .sidebar { height: 0; min-height: 100%; }
 @media (max-width: 760px) {
   .app-layout .sidebar, .app-layout:has(#dashboard:not(.hidden)) .sidebar { position: static; height: auto; min-height: 0; max-height: none; overflow-y: visible; }
 }
