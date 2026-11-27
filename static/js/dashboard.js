@@ -229,10 +229,18 @@
   // height and each chart is drawn at exactly the size of its box, so it fills any display size / zoom.
   function fitToWindow() {
     const dash = $id('dashboard');
-    if (!dash || dash.classList.contains('hidden')) return;
-    const top = dash.getBoundingClientRect().top + window.scrollY;
+    const layout = document.querySelector('.app-layout');
+    const topbar = document.querySelector('.topbar');
+    if (!dash || !layout) return;
+    const dashboardVisible = !dash.classList.contains('hidden');
+    if (!dashboardVisible && !topbar) return;
+    const top = dashboardVisible
+      ? dash.getBoundingClientRect().top + window.scrollY
+      : topbar.getBoundingClientRect().bottom + window.scrollY + (parseFloat(getComputedStyle(layout).marginTop) || 0);
     const h = Math.max(520, window.innerHeight - top - 16);
-    dash.style.setProperty('--dash-h', Math.round(h) + 'px');
+    const height = Math.round(h) + 'px';
+    layout.style.setProperty('--sidebar-height', height);
+    if (dashboardVisible) dash.style.setProperty('--dash-h', height);
   }
   const boxHeight = (box, min) => Math.max(min, Math.floor(box.clientHeight) || 260);
 
@@ -469,10 +477,14 @@
   });
 
   document.addEventListener('attendance-theme-change', () => { if (model && window.dashboardOpen()) render(); });
+  window.addEventListener('load', fitToWindow);
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (model && window.dashboardOpen()) render(); }, 150);
+    resizeTimer = setTimeout(() => {
+      if (model && window.dashboardOpen()) render();
+      else fitToWindow();
+    }, 150);
   });
 
   // Opening the tab again: follow the Branch dropdown, and fit the charts to their cards.

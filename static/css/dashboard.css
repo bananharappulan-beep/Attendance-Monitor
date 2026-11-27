@@ -181,10 +181,24 @@
 .sidebar::-webkit-scrollbar { width: 6px; }
 .sidebar::-webkit-scrollbar-thumb { background: var(--gold, #c9a24b); border-radius: 99px; }
 .sidebar::-webkit-scrollbar-track { background: transparent; }
-/* Keep the sidebar the same viewport-sized panel on every desktop view. */
-.app-layout .sidebar { position: static; height: calc(100vh - 8rem); min-height: 520px; max-height: none; }
-/* On the dashboard, match the graph-card area exactly. */
-.app-layout:has(#dashboard:not(.hidden)) .sidebar { height: 0; min-height: 100%; }
+/* Share the dashboard's viewport height across every desktop view. */
+.app-layout .sidebar { position: static; height: var(--sidebar-height, calc(100vh - 11rem)); min-height: 0; max-height: none; }
+.app-layout .workspace { height: var(--sidebar-height, calc(100vh - 11rem)); min-height: 0; overflow-y: auto; }
+@media (min-width: 761px) {
+  .workspace > section:not(#dashboard):not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .workspace > section:not(#dashboard):not(.hidden) > .table-wrap {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
 @media (max-width: 760px) {
   .app-layout .sidebar, .app-layout:has(#dashboard:not(.hidden)) .sidebar { position: static; height: auto; min-height: 0; max-height: none; overflow-y: visible; }
+  .app-layout .workspace { height: auto; overflow-y: visible; }
 }
