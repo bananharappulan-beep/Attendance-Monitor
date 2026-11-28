@@ -126,7 +126,8 @@ def public_user(u):
         "username": u["username"], "display_name": u.get("display_name") or u["username"],
         "role": u["role"], "business": u.get("business") or "", "branch": u.get("branch") or "",
         "permissions": perms,
-        "active": u.get("active", True), "must_change_password": u.get("must_change_password", False),
+        "active": u.get("active", True),
+        "must_change_password": u.get("must_change_password", False) and u["role"] != "branch",
         "created_at": u.get("created_at", ""), "updated_at": u.get("updated_at", ""),
     }
 
@@ -181,7 +182,7 @@ def _guard(fn, enforce_change):
         user = current_user()
         if not user:
             return jsonify(error="Login required.", login=True), 401
-        if enforce_change and user.get("must_change_password"):
+        if enforce_change and user.get("must_change_password") and user.get("role") != "branch":
             return jsonify(error="You must change your password first.", must_change_password=True), 403
         return fn(*args, **kwargs)
     return wrapper
@@ -442,7 +443,8 @@ def api_user_create():
             "username": username, "display_name": name or username, "role": role,
             "business": business, "branch": branch, "permissions": perms,
             "password_hash": _hash(password),
-            "active": True, "must_change_password": bool(body.get("must_change_password", True)),
+            "active": True,
+            "must_change_password": role != "branch" and bool(body.get("must_change_password", True)),
             "pw_changed": _now(), "created_at": _now(), "updated_at": _now(),
         }
         _write(data)
@@ -480,6 +482,8 @@ def api_user_update(username):
                        must_change_password=bool(body.get("must_change_password", True)))
         elif "must_change_password" in body:
             rec["must_change_password"] = bool(body["must_change_password"])
+        if role == "branch":
+            rec["must_change_password"] = False
         _write(data)
         if username == current_user()["username"] and new_password:
             session["pv"] = rec["pw_changed"]

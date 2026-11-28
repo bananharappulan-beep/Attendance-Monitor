@@ -207,7 +207,7 @@
         <label class="full">${editing ? 'New password (leave blank to keep the current one)' : 'Initial password'}
           <span class="pw-row"><input id="ufPw" type="text" autocomplete="off" placeholder="${editing ? 'unchanged' : ''}">
           <button type="button" class="btn-small" id="ufGen">Generate</button></span></label>
-        <label class="check-row"><input type="checkbox" id="ufForce" ${!editing || u.must_change_password ? 'checked' : ''}> Must change password at next login</label>
+        <label id="ufForceWrap" class="check-row"><input type="checkbox" id="ufForce" ${!editing || u.must_change_password ? 'checked' : ''}> Must change password at next login</label>
         ${editing ? `<label class="check-row"><input type="checkbox" id="ufActive" ${u.active ? 'checked' : ''}> Account active</label>` : ''}
         <div class="modal-actions full"><button class="btn-small" id="ufCancel">Cancel</button><button class="btn-small primary" id="ufSave">${editing ? 'Save changes' : 'Create user'}</button></div>
       </div>`;
@@ -241,7 +241,9 @@
         f('ufBranchBusinessWrap').classList.toggle('hidden', !branch);
         f('ufBranchWrap').classList.toggle('hidden', !branch);
         f('ufPerms').classList.toggle('hidden', !biz && !branch);
+        f('ufForceWrap').classList.toggle('hidden', branch);
         if (!editing && !datePermissionTouched) f('ufDate').checked = branch;
+        if (branch) f('ufForce').checked = false;
         if (branch) {
           const catalog = window.attendanceBranchCatalog;
           const assignedBusiness = me.role === 'business'
@@ -270,7 +272,7 @@
             download: f('ufDl').checked, change_date: f('ufDate').checked,
             tabs: [...formEl.querySelectorAll('[data-tab]')].filter(c => c.checked).map(c => c.dataset.tab)
           },
-          must_change_password: f('ufForce').checked
+          must_change_password: f('ufRole').value !== 'branch' && f('ufForce').checked
         };
         if (f('ufPw').value) body.password = f('ufPw').value;
         try {

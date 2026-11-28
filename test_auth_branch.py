@@ -50,6 +50,25 @@ class BranchAccessTests(unittest.TestCase):
         user["permissions"]["change_date"] = False
         self.assertFalse(auth.can_change_date(user))
 
+    def test_branch_users_are_never_forced_to_change_password(self):
+        user = {
+            "username": "branch-user", "role": "branch", "branch": "ALIMS MANJERI",
+            "must_change_password": True,
+        }
+        self.assertFalse(auth.public_user(user)["must_change_password"])
+
+        app = Flask(__name__)
+        app.secret_key = "test-key"
+
+        @app.get("/protected")
+        @auth.login_required
+        def protected():
+            return "ok"
+
+        with patch.object(auth, "current_user", return_value=user):
+            response = app.test_client().get("/protected")
+        self.assertEqual(response.status_code, 200)
+
     def test_existing_role_scope_rules_remain_unchanged(self):
         self.assertTrue(auth.branch_allowed({"role": "admin"}, "ANY BRANCH"))
         self.assertTrue(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS MANJERI"))
@@ -91,6 +110,7 @@ class BusinessBranchUserManagementTests(unittest.TestCase):
             "business": "ALIMS",
             "branch": "ALIMS MANJERI",
             "permissions": {"tabs": ["daily"], "download": False, "change_date": True},
+            "must_change_password": True,
         }
         with patch.object(auth, "current_user", return_value=self.business_user), \
                 patch.object(auth, "_read", return_value={"users": {}}), \
@@ -98,6 +118,7 @@ class BusinessBranchUserManagementTests(unittest.TestCase):
             response = self.client.post("/api/users", json=body)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.get_json()["business"], "ALIMS")
+        self.assertFalse(response.get_json()["must_change_password"])
 
         body["username"] = "wrong-business-user"
         body["business"] = "MAGNUS"
