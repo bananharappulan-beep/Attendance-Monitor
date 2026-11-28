@@ -39,6 +39,7 @@ input:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
 .role-badge.developer { background: #dceef1; color: #1f5e6b; }
 .role-badge.admin { background: var(--amber-bg); color: var(--amber-fg); }
 .role-badge.business { background: var(--green-bg); color: var(--green-fg); }
+.role-badge.branch { background: #e8e4f5; color: #514078; }
 .btn-small {
   border: 1px solid var(--border); background: var(--surface); color: var(--dark); border-radius: .7rem;
   padding: .3rem .7rem; font-size: .8rem; cursor: pointer;

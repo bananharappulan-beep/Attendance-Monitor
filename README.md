@@ -47,6 +47,14 @@ from the table and the Company column (e.g. `manjeri` + company ALIMS -> `ALIMS 
 ## API
 Same routes as before. `GET /api/sync` and `POST /api/refresh` re-read Neon; `POST /api/developer/archive`
 runs the cleanup; `POST /api/developer/fetch-data` streams the ESSL fetch log.
+
+## User access
+Developers can manage users from **Users & Access**. Business-role users can add branch users only
+within their assigned business; they cannot edit or delete accounts. For the `branch` role, select a
+business first and then choose one of that business's branches. Branch access is enforced by the server
+on branch listing and attendance-data APIs. Visible report tabs, PDF downloads, and date access can be
+configured independently.
+
 ## Dashboard (landing page)
 The app now opens on **Dashboard**: summary cards (present, absent, late, left early, peak punch-in / punch-out),
 the punch-in and punch-out charts, a present/absent donut, and key insights. It follows the slicers (Business Name, Location Type, Branch, Date) and uses

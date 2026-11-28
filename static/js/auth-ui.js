@@ -42,7 +42,8 @@
   function renderUserBar() {
     const bar = $('userbar');
     if (!bar) return;
-    $('userIdentity').innerHTML = `Signed in as <strong>${esc(me.display_name || me.username)}</strong> <span class="role-badge ${esc(me.role)}">${esc(me.role)}${me.role === 'business' ? ' · ' + esc(me.business) : ''}</span>`;
+    const scope = me.role === 'business' ? me.business : me.role === 'branch' ? me.branch : '';
+    $('userIdentity').innerHTML = `Signed in as <strong>${esc(me.display_name || me.username)}</strong> <span class="role-badge ${esc(me.role)}">${esc(me.role)}${scope ? ' · ' + esc(scope) : ''}</span>`;
     const userMenuControl = $('userMenuControl');
     const userMenu = $('userMenu');
     const userMenuToggle = $('userMenuToggle');
@@ -66,7 +67,7 @@
     });
     const usersButton = $('sidebarUsers');
     if (usersButton) {
-      usersButton.classList.toggle('hidden', me.role !== 'developer');
+      usersButton.classList.toggle('hidden', !['developer', 'business'].includes(me.role));
       usersButton.onclick = openUsers;
     }
     const syncSection = $('developerSyncSection');
@@ -140,13 +141,14 @@
   }
 
   function permSummary(u) {
-    if (u.role !== 'business') return 'Full access';
+    if (u.role !== 'business' && u.role !== 'branch') return 'Full access';
     const p = u.permissions;
-    return `${p.tabs.length}/4 windows · PDF ${p.download ? 'yes' : 'no'} · date ${p.change_date ? 'yes' : 'no'}`;
+    return `${p.tabs.length} windows · PDF ${p.download ? 'yes' : 'no'} · date ${p.change_date ? 'yes' : 'no'}`;
   }
 
   async function openUsers() {
-    const m = openModal('Users & Access', '<div id="uList">Loading…</div><div id="uForm"></div>', { wide: true });
+    const title = me.role === 'business' ? 'Branch Users' : 'Users & Access';
+    const m = openModal(title, '<div id="uList">Loading…</div><div id="uForm"></div>', { wide: true });
     const listEl = m.body.querySelector('#uList'), formEl = m.body.querySelector('#uForm');
     let users = [];
 
@@ -154,16 +156,16 @@
       try { users = await call('GET', '/api/users'); } catch (e) { listEl.innerHTML = `<div class="form-error">${esc(e.message)}</div>`; return; }
       listEl.innerHTML = `<div class="modal-actions" style="justify-content:space-between;align-items:center">
           <span class="hint-text">${users.length} user(s)</span>
-          <button class="btn-small primary" id="uAdd">+ Add user</button></div>
-        <table class="users-table"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Business</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody>
+        <button class="btn-small primary" id="uAdd">${me.role === 'business' ? '+ Add branch user' : '+ Add user'}</button></div>
+        <table class="users-table"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Scope</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody>
         ${users.map(u => `<tr>
           <td>${esc(u.username)}</td><td>${esc(u.display_name)}</td>
           <td><span class="role-badge ${esc(u.role)}">${esc(u.role)}</span></td>
-          <td>${esc(u.business || (u.role === 'business' ? '' : 'All'))}</td>
+          <td>${esc(u.role === 'branch' ? `${u.business ? u.business + ' · ' : ''}${u.branch}` : u.business || (u.role === 'business' ? '' : 'All'))}</td>
           <td>${esc(permSummary(u))}</td>
           <td>${u.active ? 'Active' : '<span class="tag-off">Disabled</span>'}${u.must_change_password ? ' · must change pw' : ''}</td>
-          <td class="act"><button class="btn-small" data-edit="${esc(u.username)}">Edit</button>
-            ${u.username === me.username ? '' : `<button class="btn-small danger" data-del="${esc(u.username)}">Delete</button>`}</td></tr>`).join('')}
+          <td class="act">${me.role === 'developer' ? `<button class="btn-small" data-edit="${esc(u.username)}">Edit</button>
+            ${u.username === me.username ? '' : `<button class="btn-small danger" data-del="${esc(u.username)}">Delete</button>`}` : ''}</td></tr>`).join('')}
         </tbody></table>`;
       listEl.querySelector('#uAdd').onclick = () => showForm(null);
       listEl.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => showForm(users.find(u => u.username === b.dataset.edit)));
@@ -177,19 +179,27 @@
     function showForm(u) {
       const editing = !!u;
       const perms = u ? u.permissions : { download: true, change_date: false, tabs: TABS.map(t => t[0]) };
+      const userRoles = me.role === 'developer' ? ['developer', 'admin', 'business', 'branch'] : ['branch'];
+      const branchBusinesses = me.role === 'business' ? [me.business] : BUSINESSES;
       formEl.innerHTML = `<div class="user-form">
         <h3>${editing ? 'Edit ' + esc(u.username) : 'Add user'}</h3>
         <div id="ufErr" class="form-error hidden full"></div>
         <label>Username<input id="ufUser" type="text" autocapitalize="none" value="${esc(u ? u.username : '')}" ${editing ? 'disabled' : ''}></label>
         <label>Display name<input id="ufName" type="text" value="${esc(u ? u.display_name : '')}"></label>
-        <label>Role<select id="ufRole">
-          ${['developer', 'admin', 'business'].map(r => `<option value="${r}" ${u && u.role === r ? 'selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}
+        <label>Role<select id="ufRole" ${me.role === 'business' ? 'disabled' : ''}>
+          ${userRoles.map(r => `<option value="${r}" ${u && u.role === r ? 'selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}
         </select></label>
         <label id="ufBizWrap">Business<select id="ufBiz">
           ${BUSINESSES.map(b => `<option value="${esc(b)}" ${u && u.business === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}
         </select></label>
+        <label id="ufBranchBusinessWrap" class="hidden">Business<select id="ufBranchBusiness" disabled>
+          ${branchBusinesses.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}
+        </select></label>
+        <label id="ufBranchWrap" class="hidden">Branch<select id="ufBranch" disabled>
+          <option value="">Loading branches…</option>
+        </select></label>
         <div class="perm-box full" id="ufPerms">
-          <strong style="font-size:.85rem">Business user access</strong>
+          <strong style="font-size:.85rem">Scoped user access</strong>
           <label class="check-row"><input type="checkbox" id="ufDl" ${perms.download ? 'checked' : ''}> Can download PDFs</label>
           <label class="check-row"><input type="checkbox" id="ufDate" ${perms.change_date ? 'checked' : ''}> Can change the date (otherwise latest day only)</label>
           <div class="check-group">${TABS.map(([k, l]) => `<label class="check-row"><input type="checkbox" data-tab="${k}" ${perms.tabs.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
@@ -202,18 +212,60 @@
         <div class="modal-actions full"><button class="btn-small" id="ufCancel">Cancel</button><button class="btn-small primary" id="ufSave">${editing ? 'Save changes' : 'Create user'}</button></div>
       </div>`;
       const f = id => formEl.querySelector('#' + id);
+      let datePermissionTouched = false;
+      const renderBranchOptions = selected => {
+        const select = f('ufBranch');
+        const business = f('ufBranchBusiness').value;
+        const catalog = window.attendanceBranchCatalog;
+        const options = catalog ? catalog.sourcesForBusiness(business) : [];
+        if (!options.length) {
+          select.innerHTML = '<option value="">No branches available</option>';
+          select.disabled = true;
+          const error = f('ufErr');
+          error.textContent = `No branches are available for ${business}.`;
+          error.classList.remove('hidden');
+          return;
+        }
+        select.innerHTML = options.map(branch =>
+          `<option value="${esc(branch)}">${esc(branch)}</option>`).join('');
+        select.value = options.find(branch =>
+          branch.toUpperCase() === String(selected || '').toUpperCase()) || options[0];
+        select.disabled = false;
+        f('ufErr').classList.add('hidden');
+      };
       const sync = () => {
-        const biz = f('ufRole').value === 'business';
+        const role = f('ufRole').value;
+        const biz = role === 'business';
+        const branch = role === 'branch';
         f('ufBizWrap').classList.toggle('hidden', !biz);
-        f('ufPerms').classList.toggle('hidden', !biz);
+        f('ufBranchBusinessWrap').classList.toggle('hidden', !branch);
+        f('ufBranchWrap').classList.toggle('hidden', !branch);
+        f('ufPerms').classList.toggle('hidden', !biz && !branch);
+        if (!editing && !datePermissionTouched) f('ufDate').checked = branch;
+        if (branch) {
+          const catalog = window.attendanceBranchCatalog;
+          const assignedBusiness = me.role === 'business'
+            ? me.business
+            : BUSINESSES.find(business =>
+              business.toUpperCase() === String(u && u.business || '').toUpperCase());
+          const inferredBusiness = u && u.role === 'branch' && catalog
+            ? catalog.businessForSource(u.branch) : '';
+          f('ufBranchBusiness').value = assignedBusiness || inferredBusiness || branchBusinesses[0];
+          f('ufBranchBusiness').disabled = me.role === 'business';
+          renderBranchOptions(u && u.role === 'branch' ? u.branch : '');
+        }
       };
       f('ufRole').onchange = sync; sync();
+      f('ufDate').onchange = () => { datePermissionTouched = true; };
+      f('ufBranchBusiness').onchange = () => renderBranchOptions('');
       f('ufGen').onclick = () => { f('ufPw').value = genPassword(); };
       f('ufCancel').onclick = () => { formEl.innerHTML = ''; };
       f('ufSave').onclick = async () => {
         const err = f('ufErr'); err.classList.add('hidden');
         const body = {
-          display_name: f('ufName').value.trim(), role: f('ufRole').value, business: f('ufBiz').value,
+          display_name: f('ufName').value.trim(), role: f('ufRole').value,
+          business: f('ufRole').value === 'branch' ? f('ufBranchBusiness').value : f('ufBiz').value,
+          branch: f('ufBranch').value,
           permissions: {
             download: f('ufDl').checked, change_date: f('ufDate').checked,
             tabs: [...formEl.querySelectorAll('[data-tab]')].filter(c => c.checked).map(c => c.dataset.tab)

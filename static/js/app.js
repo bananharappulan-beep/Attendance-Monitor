@@ -35,6 +35,7 @@ window.addEventListener('load', async () => {
     return;
   }
 
+  currentUser = user;
   if (window.AuthUI) AuthUI.init(user);
   const permissions = user.permissions || { tabs: ['daily', 'matrix', 'inactive', 'summary'], download: true, change_date: true };
   if (user.must_change_password) {
@@ -286,7 +287,21 @@ function branchSourceName(business, branch) {
   return BRANCH_SOURCE_ALIASES[`${business}|${branch}`]
     || (business === 'MAGNUS' ? branch.toUpperCase() : `${business} ${branch}`.toUpperCase());
 }
+window.attendanceBranchCatalog = {
+  sourcesForBusiness(business) {
+    const sources = (BUSINESS_BRANCHES[business] || []).map(branch => branchSourceName(business, branch));
+    if (business === 'MAGNUS')
+      sources.push(...CORE_OFFICES.MAGNUS.map(branch => CORE_OFFICE_SOURCE_ALIASES[branch]));
+    return sources;
+  },
+  businessForSource(source) {
+    const normalized = String(source || '').toUpperCase();
+    return BUSINESS_ORDER.find(business =>
+      this.sourcesForBusiness(business).some(branch => branch.toUpperCase() === normalized)) || '';
+  }
+};
 let rows = [];              // raw punch rows of the selected branch
+let currentUser = null;
 let savedMatrix = { dates: [], rows: [] };
 let byKey = new Map();      // "date|name" -> row
 let names = [];
@@ -1092,7 +1107,9 @@ async function loadSummary() {
     const availableByName = new Map(available.map(branch => [branch.toUpperCase(), branch]));
     const groupSpecs = [];
 
-    businesses.forEach(business => {
+    if (currentUser?.role === 'branch') {
+      groupSpecs.push({ label: `BRANCH: ${currentUser.branch}`, sources: [currentUser.branch] });
+    } else businesses.forEach(business => {
       const branchSources = (BUSINESS_BRANCHES[business] || []).map(branch => branchSourceName(business, branch));
       const officeSources = business === 'MAGNUS'
         ? CORE_OFFICES[business].map(branch => CORE_OFFICE_SOURCE_ALIASES[branch])
@@ -1122,7 +1139,9 @@ async function loadSummary() {
       })))
     ]);
     const date = $('date').value || defaultDate(all.flatMap(item => item.data.map(row => row.d)));
-    const selectedScope = allBusinesses
+    const selectedScope = currentUser?.role === 'branch'
+      ? `BRANCH: ${currentUser.branch}`
+      : allBusinesses
       ? 'ALL BUSINESSES'
       : selectedBusinessType === 'MAGNUS'
         ? businessNameAll ? 'MAGNUS' : `MAGNUS: ${locationType === 'core-office' ? 'CORE OFFICE' : 'BRANCH'}`
@@ -1193,6 +1212,24 @@ async function exportSummaryPdf() {
 }
 
 async function loadBranches() {
+  if (currentUser?.role === 'branch') {
+    availableBranches = await api('/api/branches');
+    const branch = availableBranches.find(name =>
+      name.toUpperCase() === String(currentUser.branch || '').toUpperCase()) || currentUser.branch;
+    if (!branch) throw new Error('Your assigned branch is missing. Contact the developer.');
+    const branchSelect = $('branch');
+    branchSelect.innerHTML = `<option value="${esc(branch)}" data-source="${esc(branch)}">${esc(branch)}</option>`;
+    branchSelect.value = branch;
+    branchSelect.disabled = true;
+    $('businessName').closest('label').classList.add('hidden');
+    $('locationType').closest('label').classList.add('hidden');
+    if (window.dashboardOpen?.()) await loadDashboard();
+    else {
+      await loadBranch();
+      if (!$('summary').classList.contains('hidden')) await loadSummary();
+    }
+    return;
+  }
   if ($('businessName').value === 'ALL' && $('locationType').value === 'ALL') {
     availableBranches = await api('/api/branches');
     await updateBranchOptions();
@@ -1448,6 +1485,7 @@ async function exportBranchPdf() {
 
 // Source tab names that fall inside the current Business Name / Business Type slicers.
 function slicerBranchSources(available) {
+  if (currentUser?.role === 'branch') return [...available];
   const byName = new Map(available.map(name => [name.toUpperCase(), name]));
   const businessNameAll = $('businessName').value === 'ALL';
   const locationType = $('locationType').value;

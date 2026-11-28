@@ -3,10 +3,12 @@
 Roles
   developer : everything + user management (add / edit / delete users, reset passwords)
   admin     : all businesses, all windows, PDF download, date changing
-  business  : ONE business only (e.g. MAGNUS); the developer decides per user:
+  business  : ONE business only (e.g. MAGNUS); may add branch users only within that business.
+              The developer decides per user:
                 - which windows (daily / matrix / inactive / summary) are visible
                 - whether PDF download is allowed
                 - whether the date can be changed
+  branch    : ONE assigned branch only; the developer also decides per-user permissions
 
 Users live in users.json next to this file (override with USERS_FILE).
 Passwords are stored ONLY as salted hashes (werkzeug scrypt / pbkdf2), never in plain text.
@@ -31,7 +33,7 @@ BASE_DIR = Path(__file__).resolve().parent
 USERS_FILE = BASE_DIR / "users.json"
 SECRET_FILE = BASE_DIR / ".secret_key"
 
-ROLES = ("developer", "admin", "business")
+ROLES = ("developer", "admin", "business", "branch")
 TABS = ("daily", "matrix", "inactive", "summary", "punchin")
 BUSINESSES = ("MAGNUS", "ALIMS", "M&D", "MERCHX", "HU", "GRANDIS")
 
@@ -111,7 +113,7 @@ def list_users():
 
 def _normalize_permissions(role, perms):
     perms = perms or {}
-    if role != "business":
+    if role not in ("business", "branch"):
         return {"download": True, "change_date": True, "tabs": list(TABS)}
     tabs = [t for t in TABS if t in (perms.get("tabs") or [])]
     return {"download": bool(perms.get("download")), "change_date": bool(perms.get("change_date")),
@@ -122,7 +124,8 @@ def public_user(u):
     perms = _normalize_permissions(u["role"], u.get("permissions"))
     return {
         "username": u["username"], "display_name": u.get("display_name") or u["username"],
-        "role": u["role"], "business": u.get("business") or "", "permissions": perms,
+        "role": u["role"], "business": u.get("business") or "", "branch": u.get("branch") or "",
+        "permissions": perms,
         "active": u.get("active", True), "must_change_password": u.get("must_change_password", False),
         "created_at": u.get("created_at", ""), "updated_at": u.get("updated_at", ""),
     }
@@ -232,9 +235,12 @@ def business_sources(business):
 
 
 def branch_allowed(user, branch):
-    if user["role"] != "business":
-        return True
-    return str(branch or "").strip().upper() in business_sources(user.get("business"))
+    requested = str(branch or "").strip().upper()
+    if user["role"] == "branch":
+        return bool(user.get("branch")) and requested == str(user["branch"]).strip().upper()
+    if user["role"] == "business":
+        return requested in business_sources(user.get("business"))
+    return True
 
 
 def filter_branches(user, names):
@@ -367,28 +373,56 @@ def _clean_user_fields(body, existing=None):
     if role not in ROLES:
         raise ValueError("Choose a valid role.")
     business = str(body.get("business", existing.get("business", "") if existing else "")).strip().upper()
-    if role == "business":
+    if role in ("business", "branch"):
         if business not in BUSINESSES:
-            raise ValueError("Choose a business for a business user.")
+            raise ValueError("Choose a business for this user.")
     else:
         business = ""
+    branch = str(body.get("branch", existing.get("branch", "") if existing else "")).strip()
+    if role == "branch":
+        if not branch:
+            raise ValueError("Choose a branch for a branch user.")
+        if branch.upper() not in business_sources(business):
+            raise ValueError("Choose a branch belonging to the selected business.")
+    if role != "branch":
+        branch = ""
     name = str(body.get("display_name", existing.get("display_name", "") if existing else "")).strip()[:60]
     perms = _normalize_permissions(role, body.get("permissions", existing.get("permissions") if existing else None))
-    if role == "business" and not perms["tabs"]:
-        raise ValueError("Select at least one window for a business user.")
-    return role, business, name, perms
+    if role in ("business", "branch") and not perms["tabs"]:
+        raise ValueError("Select at least one window for this user.")
+    return role, business, branch, name, perms
 
 
 @bp.get("/api/users")
-@roles_required("developer")
+@roles_required("developer", "business")
 def api_users():
-    return jsonify(list_users())
+    users = list_users()
+    user = current_user()
+    if user["role"] != "business":
+        return jsonify(users)
+    business = str(user.get("business") or "").upper()
+    allowed_branches = business_sources(business)
+    return jsonify([
+        account for account in users
+        if account["role"] == "branch"
+        and (
+            str(account.get("business") or "").upper() == business
+            or str(account.get("branch") or "").upper() in allowed_branches
+        )
+    ])
 
 
 @bp.post("/api/users")
-@roles_required("developer")
+@roles_required("developer", "business")
 def api_user_create():
     body = request.get_json(silent=True) or {}
+    creator = current_user()
+    if creator["role"] == "business" and (
+        str(body.get("role", "")).strip().lower() != "branch"
+        or str(body.get("business", "")).strip().upper()
+        != str(creator.get("business", "")).strip().upper()
+    ):
+        return jsonify(error="You can add branch users only within your business."), 403
     username = str(body.get("username", "")).strip().lower()
     password = str(body.get("password", ""))
     if not USERNAME_RE.match(username):
@@ -397,7 +431,7 @@ def api_user_create():
     if problem:
         return jsonify(error=problem), 400
     try:
-        role, business, name, perms = _clean_user_fields(body)
+        role, business, branch, name, perms = _clean_user_fields(body)
     except ValueError as e:
         return jsonify(error=str(e)), 400
     with _lock:
@@ -406,7 +440,8 @@ def api_user_create():
             return jsonify(error="That username already exists."), 409
         data["users"][username] = {
             "username": username, "display_name": name or username, "role": role,
-            "business": business, "permissions": perms, "password_hash": _hash(password),
+            "business": business, "branch": branch, "permissions": perms,
+            "password_hash": _hash(password),
             "active": True, "must_change_password": bool(body.get("must_change_password", True)),
             "pw_changed": _now(), "created_at": _now(), "updated_at": _now(),
         }
@@ -425,7 +460,7 @@ def api_user_update(username):
         if not rec:
             return jsonify(error="User not found."), 404
         try:
-            role, business, name, perms = _clean_user_fields(body, rec)
+            role, business, branch, name, perms = _clean_user_fields(body, rec)
         except ValueError as e:
             return jsonify(error=str(e)), 400
         active = bool(body.get("active", rec.get("active", True)))
@@ -434,7 +469,7 @@ def api_user_update(username):
         if (rec["role"] == "developer" and (role != "developer" or not active)
                 and not _active_developers(data["users"], excluding=username)):
             return jsonify(error="At least one active developer must remain."), 400
-        rec.update(display_name=name or username, role=role, business=business,
+        rec.update(display_name=name or username, role=role, business=business, branch=branch,
                    permissions=perms, active=active, updated_at=_now())
         new_password = str(body.get("password", ""))
         if new_password:
