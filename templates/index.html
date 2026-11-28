@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Attendance Monitor</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='29') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='30') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v='4') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/punchin.css', v='7') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css', v='15') }}">
@@ -89,6 +89,7 @@
       <div class="employee-search">
         <svg class="employee-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
         <input id="employeeSearch" type="search" placeholder="Search code or name" aria-label="Search employee code or name" autocomplete="off">
+        <div id="employeeSearchOptions" class="employee-search-options hidden" role="listbox" aria-label="Matching employees"></div>
       </div>
     </div>
   </div>
@@ -326,7 +327,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highcharts/11.4.8/highcharts.js"></script>
 <script src="{{ url_for('static', filename='js/auth-ui.js', v='8') }}"></script>
-<script src="{{ url_for('static', filename='js/app.js', v='36') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js', v='37') }}"></script>
 <script src="{{ url_for('static', filename='js/punchin.js', v='13') }}"></script>
 <script src="{{ url_for('static', filename='js/punchout.js', v='2') }}"></script>
 <script src="{{ url_for('static', filename='js/monthly.js', v='2') }}"></script>

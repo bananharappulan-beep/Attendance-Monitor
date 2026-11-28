@@ -70,7 +70,24 @@ window.addEventListener('load', async () => {
     });
   }
 
-  $('employeeSearch').addEventListener('input', filterVisibleRows);
+  $('employeeSearch').addEventListener('input', () => {
+    selectedEmployeeName = '';
+    filterVisibleRows();
+  });
+  $('employeeSearch').addEventListener('keydown', event => {
+    if (event.key === 'Escape') $('employeeSearchOptions').classList.add('hidden');
+  });
+  $('employeeSearchOptions').addEventListener('click', event => {
+    const option = event.target.closest('.employee-search-option');
+    if (!option) return;
+    selectedEmployeeName = option.dataset.employeeName;
+    $('employeeSearch').value = selectedEmployeeName;
+    filterVisibleRows();
+  });
+  document.addEventListener('click', event => {
+    if (!$('employeeSearchRow').contains(event.target))
+      $('employeeSearchOptions').classList.add('hidden');
+  });
   updateLocationTypeOptions();
   // The Dashboard is the landing page for everyone who may see the punch reports (same permission).
   const firstTab = permissions.tabs.includes('punchin')
@@ -628,21 +645,50 @@ function renderMatrix() {
   filterVisibleRows();
 }
 
+let selectedEmployeeName = '';
+
 function filterVisibleRows() {
   const query = $('employeeSearch')?.value.trim().toLocaleLowerCase() || '';
   const activeView = ['daily', 'employee-wise', 'matrix', 'inactive', 'summary']
     .find(id => !$(`${id}`).classList.contains('hidden'));
-  if (!activeView || activeView === 'summary') return;
+  const options = $('employeeSearchOptions');
+  if (!activeView || activeView === 'summary') {
+    options?.classList.add('hidden');
+    return;
+  }
   const table = document.querySelector(`#${activeView} table`);
   if (!table) return;
   const columns = { daily: [1], 'employee-wise': [1], matrix: [0, 1], inactive: [0, 1], summary: [1] }[activeView];
+  const nameColumn = { daily: 1, 'employee-wise': 1, matrix: 1, inactive: 1 }[activeView];
+  const employeeRows = [...table.querySelectorAll('tbody tr')].filter(row => !row.querySelector('.empty'));
+  const matchingNames = [...new Set(employeeRows
+    .map(row => row.cells[nameColumn]?.textContent.trim())
+    .filter(name => name && name.toLocaleLowerCase().includes(query)))].slice(0, 20);
+  options.replaceChildren();
+  matchingNames.forEach(name => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'employee-search-option';
+    option.setAttribute('role', 'option');
+    option.dataset.employeeName = name;
+    option.textContent = name;
+    options.appendChild(option);
+  });
+  options.classList.toggle('hidden', !query || Boolean(selectedEmployeeName) || !matchingNames.length);
+
   table.querySelectorAll('tbody tr').forEach(row => {
     if (row.querySelector('.empty')) {
       row.classList.remove('hidden');
       return;
     }
-    const searchableText = columns.map(index => row.cells[index]?.textContent || '').join(' ').toLocaleLowerCase();
-    row.classList.toggle('hidden', Boolean(query) && !searchableText.includes(query));
+    const name = row.cells[nameColumn]?.textContent.trim().toLocaleLowerCase() || '';
+    const matchesName = selectedEmployeeName
+      ? name === selectedEmployeeName.toLocaleLowerCase()
+      : name.includes(query);
+    const matchesOtherColumn = !selectedEmployeeName && columns
+      .filter(index => index !== nameColumn)
+      .some(index => (row.cells[index]?.textContent || '').toLocaleLowerCase().includes(query));
+    row.classList.toggle('hidden', Boolean(query) && !matchesName && !matchesOtherColumn);
   });
   if (activeView === 'daily') {
     const counts = { P: 0, H: 0, A: 0 };
