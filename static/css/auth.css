@@ -10,12 +10,12 @@
 .login-sub { margin: -.5rem 0 .2rem; color: var(--muted); font-size: .9rem; }
 .login-btn { justify-content: center; margin-top: .3rem; }
 
-input[type="text"], input[type="password"], input[type="number"] {
+input[type="text"], input[type="password"], input[type="number"], input[type="search"] {
   width: 100%; border: 1px solid var(--border); border-radius: .85rem;
   padding: .5rem .75rem; background: var(--surface); font: inherit; color: inherit; outline: 0;
   box-shadow: 3px 4px 9px rgba(196, 186, 158, .42), -3px -3px 8px var(--shadow-light);
 }
-input[type="text"]:focus, input[type="password"]:focus {
+input[type="text"]:focus, input[type="password"]:focus, input[type="search"]:focus {
   box-shadow: 0 0 0 3px rgba(201, 162, 75, .35), 3px 4px 9px rgba(196, 186, 158, .42), -3px -3px 8px var(--shadow-light);
 }
 input:disabled, select:disabled { opacity: .55; cursor: not-allowed; }

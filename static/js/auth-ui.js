@@ -155,10 +155,12 @@
     async function refresh() {
       try { users = await call('GET', '/api/users'); } catch (e) { listEl.innerHTML = `<div class="form-error">${esc(e.message)}</div>`; return; }
       listEl.innerHTML = `<div class="modal-actions" style="justify-content:space-between;align-items:center">
-          <span class="hint-text">${users.length} user(s)</span>
+        <span class="hint-text" id="userCount">${users.length} user(s)</span>
         <button class="btn-small primary" id="uAdd">${me.role === 'business' ? '+ Add branch user' : '+ Add user'}</button></div>
+        <input id="userSearch" type="search" aria-label="Search users"
+        placeholder="Search username, name, role, business or branch" autocomplete="off">
         <table class="users-table"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Scope</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody>
-        ${users.map(u => `<tr>
+        ${users.map(u => `<tr data-search="${esc([u.username, u.display_name, u.role, u.business, u.branch].join(' ').toLowerCase())}">
           <td>${esc(u.username)}</td><td>${esc(u.display_name)}</td>
           <td><span class="role-badge ${esc(u.role)}">${esc(u.role)}</span></td>
           <td>${esc(u.role === 'branch' ? `${u.business ? u.business + ' · ' : ''}${u.branch}` : u.business || (u.role === 'business' ? '' : 'All'))}</td>
@@ -166,7 +168,22 @@
           <td>${u.active ? 'Active' : '<span class="tag-off">Disabled</span>'}${u.must_change_password ? ' · must change pw' : ''}</td>
           <td class="act">${me.role === 'developer' ? `<button class="btn-small" data-edit="${esc(u.username)}">Edit</button>
             ${u.username === me.username ? '' : `<button class="btn-small danger" data-del="${esc(u.username)}">Delete</button>`}` : ''}</td></tr>`).join('')}
+        <tr id="userNoResults" class="hidden"><td colspan="7" class="empty">No matching users.</td></tr>
         </tbody></table>`;
+      const filterUsers = () => {
+        const query = listEl.querySelector('#userSearch').value.trim().toLowerCase();
+        let visible = 0;
+        listEl.querySelectorAll('tr[data-search]').forEach(row => {
+          const matches = row.dataset.search.includes(query);
+          row.classList.toggle('hidden', !matches);
+          if (matches) visible++;
+        });
+        listEl.querySelector('#userNoResults').classList.toggle('hidden', visible > 0);
+        listEl.querySelector('#userCount').textContent = query
+          ? `${visible} of ${users.length} user(s)`
+          : `${users.length} user(s)`;
+      };
+      listEl.querySelector('#userSearch').oninput = filterUsers;
       listEl.querySelector('#uAdd').onclick = () => showForm(null);
       listEl.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => showForm(users.find(u => u.username === b.dataset.edit)));
       listEl.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
