@@ -556,15 +556,18 @@ function renderEmployeeWise() {
   const dateCount = start && end && start <= end
     ? Math.round((new Date(`${end}T00:00:00`) - new Date(`${start}T00:00:00`)) / 86400000) + 1
     : 0;
-  const reportRows = [];
-  if (dateCount > 0) {
-    for (let offset = 0; offset < dateCount; offset++) {
-      const current = new Date(`${start}T00:00:00`);
-      current.setDate(current.getDate() + offset);
-      const date = localDateIso(current);
-      names.forEach(employee => reportRows.push({ date, employee }));
-    }
+  const selectedDates = [];
+  for (let offset = 0; offset < dateCount; offset++) {
+    const current = new Date(`${start}T00:00:00`);
+    current.setDate(current.getDate() + offset);
+    selectedDates.push(localDateIso(current));
   }
+  const activeNames = names.filter(employee => selectedDates.some(date => {
+    const attendance = analyse(byKey.get(date + '|' + employee.key));
+    return ['P', 'H'].includes(attendance.st) || attendance.noOut;
+  }));
+  const reportRows = [];
+  selectedDates.forEach(date => activeNames.forEach(employee => reportRows.push({ date, employee })));
   $('employeeWiseHint').textContent = start && end
     ? `${rangeDateLabel(start, end)} · ${reportRows.length} employee-day${reportRows.length === 1 ? '' : 's'}`
     : 'Select a date range to view attendance.';
