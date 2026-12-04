@@ -173,6 +173,15 @@ function analyse(r) {
   return { inM, outM, work, st, noOut: inM != null && outM == null };   // noOut: punched in, never punched out
 }
 
+function employeeWiseAttendance(r) {
+  const attendance = analyse(r);
+  if (attendance.outM != null && attendance.inM > ABSENT_AFTER
+      && attendance.inM <= ABSENT_AFTER + 10) {
+    return { ...attendance, st: 'H' };
+  }
+  return attendance;
+}
+
 function employeeIdentity(row) {
   const code = String(row.code || '').trim();
   return code
@@ -200,6 +209,7 @@ function clearApiCache() {
   apiResponseCache.clear();
   apiInflightRequests.clear();
   attendanceMatrices.clear();
+  branchDataCache.clear();
 }
 
 function noteDataVersion(version) {
@@ -310,13 +320,27 @@ let allBusinessType = 'MAGNUS';
 let selectedLocationType = 'branch';
 let matrixLoadSequence = 0;
 const attendanceMatrices = new Map();
+const branchDataCache = new Map();
 
-async function loadAttendanceMatrix(branch, force = false) {
+async function loadBranchData(branches) {
+  const missing = [...new Set(branches)].filter(branch => !branchDataCache.has(branch.toUpperCase()));
+  if (missing.length) {
+    const datasets = await api('/api/data-many', { branch: missing });
+    missing.forEach(branch => {
+      const data = datasets[branch];
+      if (!Array.isArray(data)) throw new Error(`Invalid attendance data for ${branch}.`);
+      branchDataCache.set(branch.toUpperCase(), data);
+    });
+  }
+  return branches.map(branch => ({ branch, data: branchDataCache.get(branch.toUpperCase()) }));
+}
+
+async function loadAttendanceMatrix(branch) {
   const key = String(branch || '').toUpperCase();
   if (!key) throw new Error('A branch is required to load attendance history.');
-  if (!force && attendanceMatrices.has(key)) return attendanceMatrices.get(key);
+  if (attendanceMatrices.has(key)) return attendanceMatrices.get(key);
 
-  const matrix = await api('/api/attendance-matrix', { branch }, { cache: false });
+  const matrix = await api('/api/attendance-matrix', { branch });
   if (!matrix || !Array.isArray(matrix.dates) || !Array.isArray(matrix.rows))
     throw new Error(`Invalid attendance matrix for ${branch}.`);
   attendanceMatrices.set(key, matrix);
@@ -563,7 +587,7 @@ function renderEmployeeWise() {
     selectedDates.push(localDateIso(current));
   }
   const activeNames = names.filter(employee => selectedDates.some(date => {
-    const attendance = analyse(byKey.get(date + '|' + employee.key));
+    const attendance = employeeWiseAttendance(byKey.get(date + '|' + employee.key));
     return ['P', 'H'].includes(attendance.st) || attendance.noOut;
   }));
   const reportRows = [];
@@ -572,7 +596,7 @@ function renderEmployeeWise() {
     ? `${rangeDateLabel(start, end)} · ${reportRows.length} employee-day${reportRows.length === 1 ? '' : 's'}`
     : 'Select a date range to view attendance.';
   $('employeeWiseBody').innerHTML = reportRows.map(({ date, employee }) => {
-    const attendance = analyse(byKey.get(date + '|' + employee.key));
+    const attendance = employeeWiseAttendance(byKey.get(date + '|' + employee.key));
     const afterTwoPm = attendance.inM != null && attendance.inM > ABSENT_AFTER;
     return `<tr class="${afterTwoPm ? 'after-2pm' : ''}">
       <td>${dmy(date)}</td>
@@ -741,7 +765,7 @@ async function loadMatrix(sourceBranch) {
   savedMatrix = { dates: [], rows: [] };
   $('matrixTable').innerHTML = '<tbody><tr><td class="empty">Loading status matrix…</td></tr></tbody>';
   try {
-    const matrix = await api('/api/matrix', { branch }, { cache: false });
+    const matrix = await api('/api/matrix', { branch });
     const selected = $('branch').selectedOptions[0];
     const currentBranch = selected?.dataset.source || $('branch').value;
     if (requestId !== matrixLoadSequence || currentBranch !== branch) return;
@@ -763,12 +787,12 @@ async function loadBranch() {
   try {
     const selectedBranch = $('branch').selectedOptions[0];
     const sourceBranch = selectedBranch?.dataset.source || $('branch').value;
-    const branchRows = await api('/api/data', { branch: sourceBranch });
+    const [{ data: branchRows }] = await loadBranchData([sourceBranch]);
     rows = branchRows;
     indexRows();
     let attendanceMatrixError = null;
     try {
-      await loadAttendanceMatrix(sourceBranch, true);
+      await loadAttendanceMatrix(sourceBranch);
     } catch (error) {
       attendanceMatrices.delete(sourceBranch.toUpperCase());
       attendanceMatrixError = error;
@@ -867,6 +891,7 @@ async function runDeveloperSyncAction(action) {
     }
     consume(pending);
     if (!completion) throw new Error('Fetch log stream ended without a completion status.');
+    clearApiCache();
     $('syncStatus').textContent = completion.message;
     $('syncStatus').classList.add(completion.ok ? 'success' : 'error');
   } catch (error) {
@@ -1065,11 +1090,11 @@ bind('exportSummaryPdf', 'onclick', exportSummaryPdf);
 bind('exportEmployeeWisePdf', 'onclick', exportEmployeeWisePdf);
 bind('fetchDaysSave', 'onclick', () => saveFetchDays(false));
 bind('fetchDaysSaveFetch', 'onclick', () => saveFetchDays(true));
-bind('refresh', 'onclick', () => refreshActiveView());    // reload whatever view is open
+bind('refresh', 'onclick', () => refreshActiveView(true)); // reload whatever view is open
 
-async function refreshActiveView() {
+async function refreshActiveView(force = false) {
   if (!$('branch').value) return;
-  clearApiCache();
+  if (force) clearApiCache();
   const activeTab = ['dashboard', 'daily', 'employee-wise', 'matrix', 'inactive', 'summary', 'punchin', 'punchout', 'presence', 'monthly']
     .find(id => !$(`${id}`).classList.contains('hidden'));
   if (activeTab === 'dashboard') {
@@ -1136,10 +1161,7 @@ async function loadSummary() {
     const branches = [...new Set(scopedGroups.flatMap(group => group.sources))];
     const [matrices, all] = await Promise.all([
       loadAttendanceMatrices(branches),
-      Promise.all(branches.map(async branch => ({
-        branch,
-        data: await api('/api/data', { branch }, { cache: false })
-      })))
+      loadBranchData(branches)
     ]);
     const date = $('date').value || defaultDate(all.flatMap(item => item.data.map(row => row.d)));
     const selectedScope = currentUser?.role === 'branch'
@@ -1514,9 +1536,10 @@ async function exportAllPdf() {
     const available = await api('/api/branches');
     const branches = slicerBranchSources(available);
     if (!branches.length) throw new Error('No branches found for the selected Business Name / Business Type.');
+    const datasets = await loadBranchData(branches);
     for (let i = 0; i < branches.length; i++) {
       setMsg(`Preparing ${branches[i]}.pdf (${i + 1}/${branches.length})…`);
-      await makePdf(branches[i], await api('/api/data', { branch: branches[i] }), date);
+      await makePdf(branches[i], datasets[i].data, date);
       await new Promise(r => setTimeout(r, 500));   // small gap so the browser accepts every download
     }
     setMsg(`Downloaded ${branches.length} branch PDF(s) for ${dmy(date)}. If some are missing, allow multiple downloads in your browser.`);

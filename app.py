@@ -3,6 +3,7 @@
 API
   GET /api/branches           -> ["KANNUR", ...]
   GET /api/data?branch=NAME   -> [{d, code, name, inT, outT, dur}, ...]
+  GET /api/data-many?branch=NAME&branch=... -> {branch: [{d, code, name, inT, outT, dur}, ...]}
   GET /api/sync               -> {"rows": N, "branches": M}
                                  (re-read Neon and refresh the dashboard cache)
 
@@ -205,6 +206,30 @@ def create_app():
             return jsonify(rows)
         except Exception as e:
             return jsonify({"error": str(e)})
+
+    @app.get("/api/data-many")
+    @auth.login_required
+    def data_many():
+        user = auth.current_user()
+        branches = list(dict.fromkeys(request.args.getlist("branch")))
+        if not auth.can_view_tab(user, "daily", "summary", "punchin") or any(
+            not auth.branch_allowed(user, branch) for branch in branches
+        ):
+            return _deny()
+        try:
+            result = {}
+            for branch in branches:
+                rows = _cached(
+                    ("data", branch),
+                    lambda branch=branch: neon_sync.get_branch_data(branch),
+                )
+                if not auth.can_change_date(user):
+                    rows = auth.latest_date_only(copy.deepcopy(rows))
+                result[branch] = rows
+            return jsonify(result)
+        except Exception as e:
+            log.exception("Branch attendance data fetch failed")
+            return jsonify({"error": str(e)}), 500
 
     @app.post("/api/refresh")
     @auth.login_required

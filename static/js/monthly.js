@@ -49,7 +49,7 @@
 
     const [, all] = await Promise.all([
       loadAttendanceMatrices(branches),
-      Promise.all(branches.map(async branch => ({ branch, data: await api('/api/data', { branch }) })))
+      loadBranchData(branches)
     ]);
 
     const selected = $id('date').value;

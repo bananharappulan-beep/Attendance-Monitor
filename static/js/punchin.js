@@ -108,7 +108,7 @@
     const branches = slicerBranchSources(await api('/api/branches'));   // only what the slicers select
     const [, all] = await Promise.all([
       loadAttendanceMatrices(branches),
-      Promise.all(branches.map(async branch => ({ branch, data: await api('/api/data', { branch }) })))
+      loadBranchData(branches)
     ]);
     const date = $('date').value || defaultDate(all.flatMap(x => x.data.map(r => r.d)));
     const scope = allBusinesses
