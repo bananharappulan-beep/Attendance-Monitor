@@ -128,6 +128,16 @@ def matrix_status_for(row):
     return status_for(row)
 
 
+def status_matrix_for(row):
+    """Apply the 2:10 PM half-day cutoff only to the Status Matrix."""
+    in_minutes = _minutes(row.get("inT", "")) if row else None
+    out_minutes = _minutes(row.get("outT", "")) if row else None
+    if (in_minutes is not None and out_minutes is not None
+            and ABSENT_AFTER < in_minutes <= ABSENT_AFTER + 10):
+        return "H"
+    return matrix_status_for(row)
+
+
 # ---------- read the rows from Neon ----------
 def fetch_source():
     """-> {branch: [{d, code, name, inT, outT, dur}, ...]}  read from every Neon branch table.
@@ -165,7 +175,7 @@ def fetch_source():
 
 
 # ---------- build the matrix ----------
-def build_matrix(rows, branch=None, all_source=None):
+def build_matrix(rows, branch=None, all_source=None, status_matrix=False):
     """rows = stored rows of one branch.
     Returns [header] + one line per employee:  CODE | NAME | P/H/A for every day of every month
     that has data (blank where the day has no attendance records at all)."""
@@ -190,7 +200,10 @@ def build_matrix(rows, branch=None, all_source=None):
                 )
     for d in src_dates:
         for identity, employee in employees.items():
-            employee["statuses"][d] = matrix_status_for(by_key.get((d, identity)))
+            row = by_key.get((d, identity))
+            employee["statuses"][d] = (
+                status_matrix_for(row) if status_matrix else matrix_status_for(row)
+            )
 
     months = {(int(d[:4]), int(d[5:7])) for d in src_dates}
     all_dates = [date(y, m, day) for y, m in sorted(months)
@@ -268,8 +281,13 @@ def _parse_saved_matrix(branch, values, source):
     return {"dates": [d for d, _ in date_columns], "rows": rows}
 
 
-def _matrix(branch, source):
-    values = build_matrix(source.get(branch, []), branch=branch, all_source=source)
+def _matrix(branch, source, status_matrix=False):
+    values = build_matrix(
+        source.get(branch, []),
+        branch=branch,
+        all_source=source,
+        status_matrix=status_matrix,
+    )
     return _parse_saved_matrix(branch, values, source)
 
 
@@ -342,3 +360,8 @@ def get_saved_matrix(branch):
 
 def get_current_matrix(branch):
     return get_saved_matrix(branch)
+
+
+def get_status_matrix(branch):
+    """Build the Status Matrix with its report-specific late check-in cutoff."""
+    return _matrix(branch, _source(), status_matrix=True)

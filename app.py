@@ -253,7 +253,7 @@ def create_app():
             empty_matrix = _empty_matrix_for_branch(branch)
             if empty_matrix is not None:
                 return jsonify(empty_matrix)
-            result = _cached(("matrix", branch), lambda: neon_sync.get_current_matrix(branch))
+            result = _cached(("matrix", branch), lambda: neon_sync.get_status_matrix(branch))
             if not auth.can_change_date(user):
                 result = auth.limit_matrix_to_latest_month(copy.deepcopy(result))
             return jsonify(result)
