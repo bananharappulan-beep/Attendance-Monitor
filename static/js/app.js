@@ -804,10 +804,10 @@ async function loadBranch() {
     renderDaily();
     renderEmployeeWise();
     if (!$('matrix').classList.contains('hidden')) await loadMatrix(sourceBranch);
-    setMsg(attendanceMatrixError
-      ? `Inactive status unavailable: ${attendanceMatrixError.message || attendanceMatrixError}`
-      : `${rows.length} records · ${names.length} employees · updated ${new Date().toLocaleTimeString()}`,
-      Boolean(attendanceMatrixError));
+    if (attendanceMatrixError)
+      setMsg(`Inactive status unavailable: ${attendanceMatrixError.message || attendanceMatrixError}`, true);
+    else
+      setMsg('');
   } catch (e) { setMsg('Error: ' + (e.message || e), true); }
 }
 

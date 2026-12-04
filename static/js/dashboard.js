@@ -232,10 +232,8 @@
     if (!dash || !layout) return;
     const dashboardVisible = !dash.classList.contains('hidden');
     if (!dashboardVisible && !topbar) return;
-    const top = dashboardVisible
-      ? dash.getBoundingClientRect().top + window.scrollY
-      : topbar.getBoundingClientRect().bottom + window.scrollY + (parseFloat(getComputedStyle(layout).marginTop) || 0);
-    const h = Math.max(520, window.innerHeight - top - 16);
+    const top = layout.getBoundingClientRect().top;
+    const h = Math.max(0, window.innerHeight - top - 16);
     const height = Math.round(h) + 'px';
     layout.style.setProperty('--sidebar-height', height);
     if (dashboardVisible) dash.style.setProperty('--dash-h', height);
@@ -491,6 +489,7 @@
     window.showTab = function (tab) {
       if (tab === 'dashboard' && loadedOnce) followTop = true;
       const result = previousShowTab.apply(this, arguments);
+      fitToWindow();
       if (tab === 'dashboard') setTimeout(() => { if (model && window.dashboardOpen()) render(); else Object.values(charts).forEach(c => { if (c) c.reflow(); }); }, 0);
       return result;
     };
