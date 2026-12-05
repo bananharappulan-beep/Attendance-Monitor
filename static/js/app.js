@@ -199,10 +199,12 @@ const statusPill = a => a.noOut
 // Responses are cached with NO expiry. They are dropped only when the server reports a new
 // data version (X-Data-Version header / /api/version), i.e. when the stored data changed.
 const API_CACHE_MAX_ENTRIES = 200;
+const API_CACHE_STORAGE_KEY = 'attendance-monitor-api-cache-v1';
 const apiResponseCache = new Map();
 const apiInflightRequests = new Map();
 let apiCacheGeneration = 0;
 let dataVersion = null;
+restorePersistentApiCache();
 
 function clearApiCache() {
   apiCacheGeneration++;
@@ -210,6 +212,30 @@ function clearApiCache() {
   apiInflightRequests.clear();
   attendanceMatrices.clear();
   branchDataCache.clear();
+  try { localStorage.removeItem(API_CACHE_STORAGE_KEY); } catch (e) { /* storage unavailable */ }
+}
+
+function savePersistentApiCache() {
+  try {
+    const entries = [...apiResponseCache.entries()].slice(-API_CACHE_MAX_ENTRIES);
+    localStorage.setItem(API_CACHE_STORAGE_KEY, JSON.stringify(entries));
+  } catch (e) {
+    // A large report or unavailable storage should never prevent the live API from loading.
+  }
+}
+
+function restorePersistentApiCache() {
+  try {
+    const entries = JSON.parse(localStorage.getItem(API_CACHE_STORAGE_KEY) || '[]');
+    if (!Array.isArray(entries)) return;
+    entries.slice(-API_CACHE_MAX_ENTRIES).forEach(entry => {
+      if (!Array.isArray(entry) || entry.length !== 2) return;
+      if (typeof entry[0] !== 'string' || !entry[1] || typeof entry[1] !== 'object') return;
+      apiResponseCache.set(entry[0], { data: entry[1].data });
+    });
+  } catch (e) {
+    try { localStorage.removeItem(API_CACHE_STORAGE_KEY); } catch (_) { /* storage unavailable */ }
+  }
 }
 
 function noteDataVersion(version) {
@@ -240,7 +266,35 @@ async function api(path, params, options = {}) {
   const useCache = options.cache !== false;
   const force = options.force === true;
   const cached = useCache && !force ? apiResponseCache.get(url) : null;
-  if (cached) return cached.data;
+  if (cached) {
+    if (!apiInflightRequests.has(url)) {
+      let generation = apiCacheGeneration;
+      const revalidation = (async () => {
+        try {
+          const res = await fetch(url, { method: 'GET', cache: 'no-cache' });
+          noteDataVersion(res.headers.get('X-Data-Version'));
+          generation = apiCacheGeneration;
+          if (res.status === 304) return cached.data;
+          const data = await res.json();
+          if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+          if (data && data.error) throw new Error(data.error);
+          if (generation === apiCacheGeneration) {
+            apiResponseCache.set(url, { data });
+            if (apiResponseCache.size > API_CACHE_MAX_ENTRIES)
+              apiResponseCache.delete(apiResponseCache.keys().next().value);
+            savePersistentApiCache();
+          }
+          return data;
+        } catch (e) {
+          return cached.data;
+        } finally {
+          if (apiInflightRequests.get(url) === revalidation) apiInflightRequests.delete(url);
+        }
+      })();
+      apiInflightRequests.set(url, revalidation);
+    }
+    return cached.data;
+  }
   if (useCache && !force && apiInflightRequests.has(url))
     return apiInflightRequests.get(url);
 
@@ -258,6 +312,7 @@ async function api(path, params, options = {}) {
         apiResponseCache.set(url, { data });
         if (apiResponseCache.size > API_CACHE_MAX_ENTRIES)
           apiResponseCache.delete(apiResponseCache.keys().next().value);
+        savePersistentApiCache();
       }
       return data;
     } finally {
@@ -373,10 +428,31 @@ function findInactiveEmployees(matrix, nDays = 4) {
   ));
 }
 
+function findInactiveEmployeesForDate(matrix, targetDate, nDays = 4) {
+  const dates = (matrix.dates || [])
+    .filter(day => day <= targetDate)
+    .filter(day => (matrix.rows || []).some(row => String(row.statuses?.[day] || '').trim()))
+    .sort();
+  if (dates.length < nDays) return [];
+
+  const latestDates = dates.slice(-nDays);
+  return (matrix.rows || []).filter(row => latestDates.every(day =>
+    String(row.statuses?.[day] || '').trim().toUpperCase() === 'A'
+  ));
+}
+
 function inactiveEmployeeKeys(branch, sourceRows = [], nDays = 4) {
   const matrix = attendanceMatrices.get(String(branch || '').toUpperCase());
   if (!matrix) return null;
   const inactiveRows = findInactiveEmployees(matrix, nDays);
+  const normalized = addEmployeeCodes({ ...matrix, rows: inactiveRows }, sourceRows);
+  return new Set(normalized.rows.map(employeeIdentity));
+}
+
+function inactiveEmployeeKeysForDate(branch, sourceRows = [], targetDate, nDays = 4) {
+  const matrix = attendanceMatrices.get(String(branch || '').toUpperCase());
+  if (!matrix || !targetDate) return null;
+  const inactiveRows = findInactiveEmployeesForDate(matrix, targetDate, nDays);
   const normalized = addEmployeeCodes({ ...matrix, rows: inactiveRows }, sourceRows);
   return new Set(normalized.rows.map(employeeIdentity));
 }
@@ -451,8 +527,13 @@ function renderDaily() {
     'EARLY LEAVING TIME', 'TOTAL WORKING HOURS', 'STATUS'];
   $('dailyHead').innerHTML = heads.map(h => `<th>${h}</th>`).join('');
 
+  const branch = $('branch').selectedOptions[0]?.dataset.source || $('branch').value;
+  const inactiveKeys = inactiveEmployeeKeysForDate(branch, rows, d);
   const cnt = { P: 0, H: 0, A: 0 };
-  $('dailyBody').innerHTML = names.map((employee, i) => {
+  const activeNames = inactiveKeys
+    ? names.filter(employee => !inactiveKeys.has(employee.key))
+    : names;
+  $('dailyBody').innerHTML = activeNames.map((employee, i) => {
     const a = analyse(byKey.get(d + '|' + employee.key));
     cnt[a.st]++;
     const afterTwoPm = a.inM != null && a.inM > ABSENT_AFTER;
@@ -735,7 +816,7 @@ function filterVisibleRows() {
   if (activeView === 'daily') {
     const counts = { P: 0, H: 0, A: 0 };
     const branch = $('branch').selectedOptions[0]?.dataset.source || $('branch').value;
-    const inactiveKeys = inactiveEmployeeKeys(branch, rows);
+    const inactiveKeys = inactiveEmployeeKeysForDate(branch, rows, $('date').value);
     table.querySelectorAll('tbody tr:not(.hidden)').forEach(row => {
       if (inactiveKeys?.has(row.dataset.employeeKey)) return;
       let status = row.cells[7]?.textContent.trim();
@@ -1377,11 +1458,12 @@ async function syncSheet() {
 }
 
 // ---------- PDF export (Daily Report) ----------
-function dailyRowsFor(data, date) {
+function dailyRowsFor(data, date, inactiveKeys = null) {
   const map = new Map(data.map(row => [row.d + '|' + employeeIdentity(row), row]));
   const empMap = new Map();
   data.forEach(row => {
     const identity = employeeIdentity(row);
+    if (inactiveKeys?.has(identity)) return;
     if (!empMap.has(identity))
       empMap.set(identity, { ...row, key: identity });
   });
@@ -1430,9 +1512,18 @@ async function fetchPdfFont(url) {
   return btoa(binary);
 }
 
-async function makePdf(branch, data, date) {
+async function makePdf(branch, data, date, sourceBranch = branch) {
   const { jsPDF } = window.jspdf;
-  const { body, cnt } = dailyRowsFor(data, date);
+  let inactiveKeys = null;
+  try {
+    const matrix = await loadAttendanceMatrix(sourceBranch);
+    inactiveKeys = inactiveEmployeeKeysForDate(sourceBranch, data, date);
+    if (inactiveKeys === null)
+      inactiveKeys = new Set(findInactiveEmployeesForDate(matrix, date).map(employeeIdentity));
+  } catch (error) {
+    console.warn(`Could not apply inactive-employee filtering to Daily Report PDF for ${sourceBranch}:`, error);
+  }
+  const { body, cnt } = dailyRowsFor(data, date, inactiveKeys);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   await registerLoraFont(doc);
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -1498,7 +1589,8 @@ async function exportBranchPdf() {
     if (!(await pdfReady())) return;
     if (!date || !rows.length) return setMsg('No data to export for this branch/date.', true);
     const branch = $('branch').selectedOptions[0]?.textContent || $('branch').value;
-    await makePdf(branch, rows, date);
+    const sourceBranch = $('branch').selectedOptions[0]?.dataset.source || $('branch').value;
+    await makePdf(branch, rows, date, sourceBranch);
     setMsg(`Exported ${branch}.pdf`);
   } catch (e) {
     setMsg('Export error: ' + (e.message || e), true);
@@ -1539,7 +1631,7 @@ async function exportAllPdf() {
     const datasets = await loadBranchData(branches);
     for (let i = 0; i < branches.length; i++) {
       setMsg(`Preparing ${branches[i]}.pdf (${i + 1}/${branches.length})…`);
-      await makePdf(branches[i], datasets[i].data, date);
+      await makePdf(branches[i], datasets[i].data, date, branches[i]);
       await new Promise(r => setTimeout(r, 500));   // small gap so the browser accepts every download
     }
     setMsg(`Downloaded ${branches.length} branch PDF(s) for ${dmy(date)}. If some are missing, allow multiple downloads in your browser.`);
