@@ -233,7 +233,9 @@ HEADER_ALIASES = {
     "team": "team",
     "shift": "shift",
     "in time": "in_time",
+    "punch in time": "in_time",
     "out time": "out_time",
+    "punch out time": "out_time",
     "duration": "duration",
     "late by": "late_by",
     "early by": "early_by",
@@ -244,7 +246,8 @@ HEADER_ALIASES = {
 
 
 def _norm_header(header):
-    return re.sub(r"\s+", " ", str(header).replace("﻿", "").strip().lower())
+    normalized = str(header).replace("﻿", "").strip().lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", normalized)).strip()
 
 
 def prepare_rows(df):
