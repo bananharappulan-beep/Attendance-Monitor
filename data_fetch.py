@@ -12,6 +12,7 @@ import os
 import re
 from datetime import timedelta
 from pathlib import Path
+from time import monotonic
 
 import pandas as pd
 from playwright.sync_api import sync_playwright
@@ -89,12 +90,13 @@ def open_report_form(page):
     item = page.locator("td.easyMenuItemContentCell",
                         has_text=re.compile(r"^\s*Daily Attendance Report\s*$")).first
     item.evaluate("el => el.click()")
-    page.wait_for_timeout(4000)
-    frame = page
-    for f in page.frames:
-        if f.locator("text=Generate Report").count() > 0:
-            frame = f
-    return frame
+    deadline = monotonic() + 30
+    while monotonic() < deadline:
+        for frame in page.frames:
+            if frame.locator("text=Generate Report").count() > 0:
+                return frame
+        page.wait_for_timeout(500)
+    raise RuntimeError("Daily Attendance Report form did not appear within 30 seconds")
 
 
 def tick(frame, text):
