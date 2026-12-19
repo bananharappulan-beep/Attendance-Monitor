@@ -312,13 +312,13 @@ def run(retain_progress=False):
         try:
             failed_locations = []
             source_groups = (
-                ("ESSL", URL, [
-                    location for location in pending_locations
-                    if _source_url(location) == URL
-                ]),
                 ("ALIMS", ALIMS_URL, [
                     location for location in pending_locations
                     if _source_url(location) == ALIMS_URL
+                ]),
+                ("ESSL", URL, [
+                    location for location in pending_locations
+                    if _source_url(location) == URL
                 ]),
             )
             for source_name, source_url, locations in source_groups:
