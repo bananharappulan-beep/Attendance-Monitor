@@ -47,7 +47,7 @@ LOCATION_MAP = {
     "Manjeri fr":     "MANJERI FR",
     "MANJERI R&D":    "MANJERI R&D",
 }
-TABS = list(LOCATION_MAP.values())
+TABS = [*LOCATION_MAP.values(), "ERNAKULAM"]
 
 # These tabs are shown under their plain name (HEAD OFFICE, MANJERI R&D, ...) instead of
 # "<COMPANY> <TAB>" - the same as the old separate Head Office source sheet.
@@ -311,6 +311,43 @@ def existing_tables(conn):
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         )
         return {row[0] for row in cur.fetchall()}
+
+
+def ensure_attendance_table(conn, table):
+    """Create a branch attendance table if it does not exist."""
+    with conn.cursor() as cur:
+        cur.execute(
+            sql.SQL(
+                """
+                CREATE TABLE IF NOT EXISTS {} (
+                    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    attendance_date date NOT NULL,
+                    employee_code varchar(30) NOT NULL,
+                    employee_name varchar(150),
+                    company varchar(150),
+                    department varchar(100),
+                    category varchar(100),
+                    designation varchar(100),
+                    grade varchar(50),
+                    team varchar(100),
+                    shift varchar(50),
+                    in_time time,
+                    out_time time,
+                    duration interval,
+                    late_by interval,
+                    early_by interval,
+                    status varchar(30),
+                    punch_records text,
+                    overtime interval,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    CONSTRAINT {} UNIQUE (attendance_date, employee_code)
+                )
+                """
+            ).format(
+                sql.Identifier(table),
+                sql.Identifier(f"{table}_date_emp_uq"),
+            )
+        )
 
 
 def missing_tables(conn):

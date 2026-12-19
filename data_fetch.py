@@ -35,16 +35,15 @@ HEADLESS = os.environ.get("HEADLESS", "1") == "1"
 
 LOCATION_MAP = db.LOCATION_MAP          # ESSL location name -> branch tab (-> Neon table)
 # ALIMS account location names. All other locations continue to use ESSL_URL.
-ALIMS_LOCATIONS = frozenset({
-    "Manjeri Branch",
-    "KINASSERI",
-    "THRISSUR",
-    "Attingal",
-})
-# Dropdown labels differ between the two ESSL accounts.
-ALIMS_LOCATION_NAMES = {
-    "Manjeri Branch": "Manjeri",
+ALIMS_LOCATION_MAP = {
+    "Bangalore": "BANGALORE",
+    "Calicut": "KOZHIKODE",
+    "Kochi": "ERNAKULAM",
+    "Manjeri": "MANJERI",
 }
+ALIMS_LOCATIONS = frozenset(ALIMS_LOCATION_MAP)
+LOCATION_SET_VERSION = "alims-bangalore-calicut-kochi-manjeri-v1"
+ALL_LOCATIONS = list(dict.fromkeys([*LOCATION_MAP, *ALIMS_LOCATIONS]))
 PROGRESS_FILE = BASE_DIR / ".data_fetch_progress.json"
 
 
@@ -54,6 +53,7 @@ def _save_progress(window, remaining, fetch_complete=False):
         "window": window,
         "remaining": remaining,
         "fetch_complete": fetch_complete,
+        "source_version": LOCATION_SET_VERSION,
     }
     temporary = PROGRESS_FILE.with_suffix(".tmp")
     temporary.write_text(json.dumps(state), encoding="utf-8")
@@ -63,20 +63,22 @@ def _save_progress(window, remaining, fetch_complete=False):
 def _load_progress(window):
     """-> (locations still to fetch, resuming?)  A new day = a new window = start over."""
     if not PROGRESS_FILE.exists():
-        return list(LOCATION_MAP), False
+        return list(ALL_LOCATIONS), False
     try:
         state = json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise RuntimeError(f"Could not read fetch progress file: {error}") from error
 
     if state.get("window") != window:
-        return list(LOCATION_MAP), False
+        return list(ALL_LOCATIONS), False
+    if state.get("source_version") != LOCATION_SET_VERSION:
+        return list(ALL_LOCATIONS), False
     if state.get("fetch_complete") is True:
         return [], True
 
     remaining = state.get("remaining")
     if not isinstance(remaining, list) or any(
-        location not in LOCATION_MAP for location in remaining
+        location not in ALL_LOCATIONS for location in remaining
     ):
         raise RuntimeError("Fetch progress file contains an invalid remaining-location list.")
     if not remaining:
@@ -277,10 +279,10 @@ def _source_url(location):
     return ALIMS_URL if location in ALIMS_LOCATIONS else URL
 
 
-def _location_name(location, source_url):
+def _tab_name(location, source_url):
     if source_url == ALIMS_URL:
-        return ALIMS_LOCATION_NAMES.get(location, location)
-    return location
+        return ALIMS_LOCATION_MAP[location]
+    return LOCATION_MAP[location]
 
 
 def cleanup(start):
@@ -312,6 +314,7 @@ def run(retain_progress=False):
 
     # Fail fast (before opening ESSL) if Neon is unreachable or a table is missing.
     with db.session() as conn:
+        db.ensure_attendance_table(conn, "ernakulam")
         missing = db.missing_tables(conn)
     if missing:
         raise RuntimeError(
@@ -350,7 +353,7 @@ def run(retain_progress=False):
                     continue
 
                 for essl_loc in locations:
-                    tab = LOCATION_MAP[essl_loc]
+                    tab = _tab_name(essl_loc, source_url)
                     safe = re.sub(r"[^A-Za-z0-9]+", "_", essl_loc)
                     print(f"Fetching {essl_loc} -> {db.table_name(tab)}...", flush=True)
                     frames = []
@@ -360,7 +363,7 @@ def run(retain_progress=False):
                             try:
                                 download_for_location(
                                     page,
-                                    _location_name(essl_loc, source_url),
+                                    essl_loc,
                                     str(path),
                                     piece_start,
                                     piece_end,

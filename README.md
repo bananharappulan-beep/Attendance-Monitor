@@ -3,9 +3,9 @@
 ESSL -> **Neon** (one table per branch) -> dashboard. Google Sheets is no longer used.
 
 ## How the data flows
-1. `data_fetch.py` logs in to ESSL and, for each of the 21 locations, downloads the *Daily Attendance
-   Report* (CSV) for the **last 40 days ending today**. ALIMS locations (Manjeri, Kozhikode, Thrissur,
-   and Trivandrum) use the hard-coded ALIMS URL; every other location uses `ESSL_URL`.
+1. `data_fetch.py` logs in to ESSL and, for each source location, downloads the *Daily Attendance
+   Report* (CSV) for the **last 40 days ending today**. ALIMS locations (`Bangalore`, `Calicut`, `Kochi`,
+   and `Manjeri`) use the hard-coded ALIMS URL; every other location uses `ESSL_URL`.
 2. Each branch table is **replaced** with the fresh rows in one transaction (old rows deleted + new rows
    inserted together, so the dashboard never sees a half-empty table). An empty or unreadable report never
    wipes a table.
@@ -19,7 +19,8 @@ is running, and manually from the developer **Sync** sidebar (Fetch Data = fetch
 Archive = cleanup only). It can also be run on its own, e.g. from cron: `python data_fetch.py`.
 
 ## Setup
-1. In the Neon SQL Editor run `attendance_tables.sql` (click **Run**, not Explain). It creates the 21 tables.
+1. In the Neon SQL Editor run `attendance_tables.sql` (click **Run**, not Explain). It creates the branch
+   tables; `ernakulam` is created automatically when the fetch starts if it does not exist.
 2. `pip install -r requirements.txt` and `playwright install chromium` (the Docker image already has it).
 3. Copy `.env.example` to `.env` and set `DATABASE_URL`, `ESSL_USER`, `ESSL_PASS`. The ALIMS account
    URL is hard-coded as `http://www.esslcloud.com/Alims/`.
