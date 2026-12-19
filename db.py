@@ -47,7 +47,13 @@ LOCATION_MAP = {
     "Manjeri fr":     "MANJERI FR",
     "MANJERI R&D":    "MANJERI R&D",
 }
-TABS = [*LOCATION_MAP.values(), "ERNAKULAM"]
+ALIMS_TABS = (
+    "ALIMS BANGALORE",
+    "ALIMS KOZHIKODE",
+    "ALIMS ERNAKULAM",
+    "ALIMS MANJERI",
+)
+TABS = [*LOCATION_MAP.values(), *ALIMS_TABS]
 
 # These tabs are shown under their plain name (HEAD OFFICE, MANJERI R&D, ...) instead of
 # "<COMPANY> <TAB>" - the same as the old separate Head Office source sheet.

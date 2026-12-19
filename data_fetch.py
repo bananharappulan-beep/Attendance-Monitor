@@ -36,13 +36,13 @@ HEADLESS = os.environ.get("HEADLESS", "1") == "1"
 LOCATION_MAP = db.LOCATION_MAP          # ESSL location name -> branch tab (-> Neon table)
 # ALIMS account location names. All other locations continue to use ESSL_URL.
 ALIMS_LOCATION_MAP = {
-    "Bangalore": "BANGALORE",
-    "Calicut": "KOZHIKODE",
-    "Kochi": "ERNAKULAM",
-    "Manjeri": "MANJERI",
+    "Bangalore": "ALIMS BANGALORE",
+    "Calicut": "ALIMS KOZHIKODE",
+    "Kochi": "ALIMS ERNAKULAM",
+    "Manjeri": "ALIMS MANJERI",
 }
 ALIMS_LOCATIONS = frozenset(ALIMS_LOCATION_MAP)
-LOCATION_SET_VERSION = "alims-bangalore-calicut-kochi-manjeri-v1"
+LOCATION_SET_VERSION = "alims-separate-tables-v1"
 ALL_LOCATIONS = list(dict.fromkeys([*LOCATION_MAP, *ALIMS_LOCATIONS]))
 PROGRESS_FILE = BASE_DIR / ".data_fetch_progress.json"
 
@@ -314,7 +314,8 @@ def run(retain_progress=False):
 
     # Fail fast (before opening ESSL) if Neon is unreachable or a table is missing.
     with db.session() as conn:
-        db.ensure_attendance_table(conn, "ernakulam")
+        for tab in db.ALIMS_TABS:
+            db.ensure_attendance_table(conn, db.table_name(tab))
         missing = db.missing_tables(conn)
     if missing:
         raise RuntimeError(

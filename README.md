@@ -19,8 +19,8 @@ is running, and manually from the developer **Sync** sidebar (Fetch Data = fetch
 Archive = cleanup only). It can also be run on its own, e.g. from cron: `python data_fetch.py`.
 
 ## Setup
-1. In the Neon SQL Editor run `attendance_tables.sql` (click **Run**, not Explain). It creates the branch
-   tables; `ernakulam` is created automatically when the fetch starts if it does not exist.
+1. In the Neon SQL Editor run `attendance_tables.sql` (click **Run**, not Explain). It creates the normal
+   branch tables; the four ALIMS source tables are created automatically when the fetch starts.
 2. `pip install -r requirements.txt` and `playwright install chromium` (the Docker image already has it).
 3. Copy `.env.example` to `.env` and set `DATABASE_URL`, `ESSL_USER`, `ESSL_PASS`. The ALIMS account
    URL is hard-coded as `http://www.esslcloud.com/Alims/`.
@@ -41,10 +41,12 @@ Example (6 Oct 2026): 28 Aug 2026 .. 6 Oct 2026. Set `FETCH_END_OFFSET_DAYS=1` t
 ## Tables
 `kollam, alappuzha, kannur, nagpur, hyderabad, palakkad, trivandrum, manjeri_fr, manjeri, kuttiyadi,
 kasargod, marthandam, tirur, head_office, hu_manjeri, merchx_manjeri, kozhikode, thrissur, manjeri_r_d,
-bangalore, fco_manjeri` - unique on (`attendance_date`, `employee_code`).
+bangalore, fco_manjeri, alims_bangalore, alims_kozhikode, alims_ernakulam, alims_manjeri` - unique on
+(`attendance_date`, `employee_code`).
 
-ESSL location -> table mapping lives in `db.py` (`LOCATION_MAP`). Dashboard branch names are built per row
-from the table and the Company column (e.g. `manjeri` + company ALIMS -> `ALIMS MANJERI`); `head_office`,
+Normal ESSL location -> table mapping lives in `db.py` (`LOCATION_MAP`). ALIMS dropdown locations map to
+source-specific `alims_*` tables in `data_fetch.py`. Dashboard branch names are built per row from the table
+and the Company column (e.g. `manjeri` + company ALIMS -> `ALIMS MANJERI`); `head_office`,
 `manjeri_r_d`, `manjeri_fr`, `fco_manjeri` keep their plain names.
 
 ## API
