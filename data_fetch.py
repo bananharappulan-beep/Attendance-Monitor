@@ -41,6 +41,10 @@ ALIMS_LOCATIONS = frozenset({
     "THRISSUR",
     "Attingal",
 })
+# Dropdown labels differ between the two ESSL accounts.
+ALIMS_LOCATION_NAMES = {
+    "Manjeri Branch": "Manjeri",
+}
 PROGRESS_FILE = BASE_DIR / ".data_fetch_progress.json"
 
 
@@ -106,7 +110,11 @@ def open_report_form(page):
                 if frame.locator("text=Generate Report").count() > 0:
                     return frame
             except PlaywrightError as error:
-                if "Execution context was destroyed" not in str(error):
+                message = str(error)
+                if (
+                    "Execution context was destroyed" not in message
+                    and "Frame was detached" not in message
+                ):
                     raise
         page.wait_for_timeout(500)
     raise RuntimeError("Daily Attendance Report form did not appear within 30 seconds")
@@ -269,6 +277,12 @@ def _source_url(location):
     return ALIMS_URL if location in ALIMS_LOCATIONS else URL
 
 
+def _location_name(location, source_url):
+    if source_url == ALIMS_URL:
+        return ALIMS_LOCATION_NAMES.get(location, location)
+    return location
+
+
 def cleanup(start):
     """Daily cleanup: remove everything older than the window from every branch table."""
     with db.session() as conn:
@@ -345,7 +359,11 @@ def run(retain_progress=False):
                             path = BASE_DIR / f"report_{safe}.csv"
                             try:
                                 download_for_location(
-                                    page, essl_loc, str(path), piece_start, piece_end
+                                    page,
+                                    _location_name(essl_loc, source_url),
+                                    str(path),
+                                    piece_start,
+                                    piece_end,
                                 )
                                 frames.append(_read_csv(path))
                             finally:
