@@ -15,6 +15,7 @@ from pathlib import Path
 from time import monotonic
 
 import pandas as pd
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -27,7 +28,7 @@ log = logging.getLogger("attendance.data_fetch")
 BASE_DIR = Path(__file__).resolve().parent
 
 URL      = os.environ.get("ESSL_URL", "http://www.esslcloud.com/OASIS/")
-ALIMS_URL = os.environ.get("ALIMS_ESSL_URL", "http://www.esslcloud.com/Alims/")
+ALIMS_URL = "http://www.esslcloud.com/Alims/"
 USER     = os.environ.get("ESSL_USER", "essl")
 PASS     = os.environ.get("ESSL_PASS", "essl")
 HEADLESS = os.environ.get("HEADLESS", "1") == "1"
@@ -101,8 +102,12 @@ def open_report_form(page):
     deadline = monotonic() + 30
     while monotonic() < deadline:
         for frame in page.frames:
-            if frame.locator("text=Generate Report").count() > 0:
-                return frame
+            try:
+                if frame.locator("text=Generate Report").count() > 0:
+                    return frame
+            except PlaywrightError as error:
+                if "Execution context was destroyed" not in str(error):
+                    raise
         page.wait_for_timeout(500)
     raise RuntimeError("Daily Attendance Report form did not appear within 30 seconds")
 
