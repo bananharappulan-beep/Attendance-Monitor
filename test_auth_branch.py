@@ -72,6 +72,10 @@ class BranchAccessTests(unittest.TestCase):
     def test_existing_role_scope_rules_remain_unchanged(self):
         self.assertTrue(auth.branch_allowed({"role": "admin"}, "ANY BRANCH"))
         self.assertTrue(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS MANJERI"))
+        self.assertTrue(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS BANGALORE"))
+        self.assertTrue(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS KOZHIKODE"))
+        self.assertTrue(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS ERNAKULAM"))
+        self.assertFalse(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "ALIMS THRISSUR"))
         self.assertFalse(auth.branch_allowed({"role": "business", "business": "ALIMS"}, "MAGNUS"))
 
 

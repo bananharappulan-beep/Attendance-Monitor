@@ -42,7 +42,7 @@ BUSINESS_BRANCHES = {
     "MAGNUS": ["Manjeri", "Kasargod", "Kannur", "Kuttiyadi", "Kozhikode", "Tirur", "Palakkad",
                "Thrissur", "Ernakulam", "Alappuzha", "Kottayam", "Kollam", "Trivandrum",
                "Marthandam", "Nagpur", "Hyderabad", "Bangalore"],
-    "ALIMS": ["Manjeri", "Kozhikode", "Ernakulam", "Thrissur", "Trivandrum"],
+    "ALIMS": ["Bangalore", "Calicut", "Kochi", "Manjeri"],
     "M&D": ["Manjeri", "Ernakulam"],
     "MERCHX": ["Manjeri", "Kozhikode", "Thrissur", "Ernakulam"],
     "HU": ["Manjeri"],
@@ -50,6 +50,8 @@ BUSINESS_BRANCHES = {
 }
 CORE_OFFICE_SOURCES = {"MAGNUS": ["HEAD OFFICE", "MANJERI R&D", "MANJERI FR", "FCO MANJERI"]}
 BRANCH_SOURCE_ALIASES = {
+    ("ALIMS", "Calicut"): "ALIMS KOZHIKODE",
+    ("ALIMS", "Kochi"): "ALIMS ERNAKULAM",
     ("MAGNUS", "Kuttiyadi"): "KUTTIYADI",
     ("MERCHX", "Manjeri"): "MERCHX MANJERI",
     ("HU", "Manjeri"): "HU MANJERI",
