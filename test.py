@@ -1,3 +1,5 @@
 from inaactive import METRIX
 
-print(METRIX.get_metrix_dataframe())
+
+if __name__ == "__main__":
+    print(METRIX.get_metrix_dataframe())

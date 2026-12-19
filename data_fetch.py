@@ -26,11 +26,19 @@ log = logging.getLogger("attendance.data_fetch")
 BASE_DIR = Path(__file__).resolve().parent
 
 URL      = os.environ.get("ESSL_URL", "http://www.esslcloud.com/OASIS/")
+ALIMS_URL = os.environ.get("ALIMS_ESSL_URL", "http://www.esslcloud.com/Alims/")
 USER     = os.environ.get("ESSL_USER", "essl")
 PASS     = os.environ.get("ESSL_PASS", "essl")
 HEADLESS = os.environ.get("HEADLESS", "1") == "1"
 
 LOCATION_MAP = db.LOCATION_MAP          # ESSL location name -> branch tab (-> Neon table)
+# ALIMS account location names. All other locations continue to use ESSL_URL.
+ALIMS_LOCATIONS = frozenset({
+    "Manjeri Branch",
+    "KINASSERI",
+    "THRISSUR",
+    "Attingal",
+})
 PROGRESS_FILE = BASE_DIR / ".data_fetch_progress.json"
 
 
@@ -152,6 +160,37 @@ def _login_error_details(page):
     return "; ".join(details)
 
 
+def _login(page, url):
+    """Open and log in to one ESSL account."""
+    for attempt in range(1, 4):
+        try:
+            page.goto(url, timeout=120000, wait_until="domcontentloaded")
+            break
+        except PlaywrightTimeoutError:
+            if attempt == 3:
+                raise
+            print(f"ESSL page is slow (attempt {attempt}/3), retrying...", flush=True)
+            page.wait_for_timeout(5000)
+    page.wait_for_selector("input[name='StaffloginDialog$txt_LoginName']", timeout=90000)
+    page.fill("input[name='StaffloginDialog$txt_LoginName']", USER)
+    page.fill("input[name='StaffloginDialog$Txt_Password']", PASS)
+    page.click("[name='StaffloginDialog$Btn_Ok']")
+    try:
+        page.wait_for_load_state("networkidle", timeout=45000)
+    except PlaywrightTimeoutError:
+        pass                      # ESSL never fully idles; the login check below decides
+    page.wait_for_timeout(2000)
+    login_form = page.locator(
+        "input[name='StaffloginDialog$txt_LoginName']"
+    )
+    if "CustomError" in page.url or login_form.is_visible():
+        raise RuntimeError(
+            "ESSL login failed or the session was rejected. "
+            + _login_error_details(page)
+        )
+    print("Login done. Page:", page.url)
+
+
 def download_for_location(page, loc, path, start, end):
     """Download the Daily Attendance Report (CSV) for `loc` from `start` to `end` (inclusive)."""
     frame = open_report_form(page)
@@ -219,6 +258,10 @@ def push_to_neon(tab_name, df):
     return len(rows)
 
 
+def _source_url(location):
+    return ALIMS_URL if location in ALIMS_LOCATIONS else URL
+
+
 def cleanup(start):
     """Daily cleanup: remove everything older than the window from every branch table."""
     with db.session() as conn:
@@ -258,64 +301,59 @@ def run(retain_progress=False):
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=HEADLESS, args=["--no-sandbox"])
-        page = browser.new_page(accept_downloads=True, viewport={"width": 1600, "height": 900})
 
         try:
-            # ESSL pages are slow and can keep loading ads/trackers: wait only for the page itself,
-            # allow 2 minutes per try and retry before giving up.
-            for attempt in range(1, 4):
-                try:
-                    page.goto(URL, timeout=120000, wait_until="domcontentloaded")
-                    break
-                except PlaywrightTimeoutError:
-                    if attempt == 3:
-                        raise
-                    print(f"ESSL page is slow (attempt {attempt}/3), retrying...", flush=True)
-                    page.wait_for_timeout(5000)
-            page.wait_for_selector("input[name='StaffloginDialog$txt_LoginName']", timeout=90000)
-            page.fill("input[name='StaffloginDialog$txt_LoginName']", USER)
-            page.fill("input[name='StaffloginDialog$Txt_Password']", PASS)
-            page.click("[name='StaffloginDialog$Btn_Ok']")
-            try:
-                page.wait_for_load_state("networkidle", timeout=45000)
-            except PlaywrightTimeoutError:
-                pass                      # ESSL never fully idles; the login check below decides
-            page.wait_for_timeout(2000)
-            login_form = page.locator(
-                "input[name='StaffloginDialog$txt_LoginName']"
-            )
-            if "CustomError" in page.url or login_form.is_visible():
-                raise RuntimeError(
-                    "ESSL login failed or the session was rejected. "
-                    + _login_error_details(page)
-                )
-            print("Login done. Page:", page.url)
-
             failed_locations = []
-            for essl_loc in list(pending_locations):
-                tab = LOCATION_MAP[essl_loc]
-                safe = re.sub(r"[^A-Za-z0-9]+", "_", essl_loc)
-                print(f"Fetching {essl_loc} -> {db.table_name(tab)}...", flush=True)
-                frames = []
+            source_groups = (
+                ("ESSL", URL, [
+                    location for location in pending_locations
+                    if _source_url(location) == URL
+                ]),
+                ("ALIMS", ALIMS_URL, [
+                    location for location in pending_locations
+                    if _source_url(location) == ALIMS_URL
+                ]),
+            )
+            for source_name, source_url, locations in source_groups:
+                if not locations:
+                    continue
+                page = browser.new_page(
+                    accept_downloads=True, viewport={"width": 1600, "height": 900}
+                )
                 try:
-                    for piece_start, piece_end in pieces:
-                        path = BASE_DIR / f"report_{safe}.csv"
-                        try:
-                            download_for_location(page, essl_loc, str(path), piece_start, piece_end)
-                            frames.append(_read_csv(path))
-                        finally:
-                            path.unlink(missing_ok=True)
-                            print("CSV removed:", path.name)
-                    df = pd.concat(frames, ignore_index=True)
-                    print(f"{essl_loc} -> {tab}: {len(df)} rows for {window}")
-                    push_to_neon(tab, df)
-                    pending_locations.remove(essl_loc)
-                    _save_progress(window, pending_locations)
-                    print(f"Completed {essl_loc}.", flush=True)
+                    _login(page, source_url)
                 except Exception:
-                    failed_locations.append(essl_loc)
-                    log.exception("Failed to fetch or store ESSL report for %s", essl_loc)
-                    print(f"FAILED {essl_loc}; it will be retried.", flush=True)
+                    failed_locations.extend(locations)
+                    log.exception("%s ESSL login failed", source_name)
+                    print(f"FAILED {source_name} login; locations will be retried.", flush=True)
+                    continue
+
+                for essl_loc in locations:
+                    tab = LOCATION_MAP[essl_loc]
+                    safe = re.sub(r"[^A-Za-z0-9]+", "_", essl_loc)
+                    print(f"Fetching {essl_loc} -> {db.table_name(tab)}...", flush=True)
+                    frames = []
+                    try:
+                        for piece_start, piece_end in pieces:
+                            path = BASE_DIR / f"report_{safe}.csv"
+                            try:
+                                download_for_location(
+                                    page, essl_loc, str(path), piece_start, piece_end
+                                )
+                                frames.append(_read_csv(path))
+                            finally:
+                                path.unlink(missing_ok=True)
+                                print("CSV removed:", path.name)
+                        df = pd.concat(frames, ignore_index=True)
+                        print(f"{essl_loc} -> {tab}: {len(df)} rows for {window}")
+                        push_to_neon(tab, df)
+                        pending_locations.remove(essl_loc)
+                        _save_progress(window, pending_locations)
+                        print(f"Completed {essl_loc}.", flush=True)
+                    except Exception:
+                        failed_locations.append(essl_loc)
+                        log.exception("Failed to fetch or store ESSL report for %s", essl_loc)
+                        print(f"FAILED {essl_loc}; it will be retried.", flush=True)
             if failed_locations:
                 _save_progress(window, failed_locations)
                 cleanup(start)

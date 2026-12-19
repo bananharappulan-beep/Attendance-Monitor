@@ -4,7 +4,8 @@ ESSL -> **Neon** (one table per branch) -> dashboard. Google Sheets is no longer
 
 ## How the data flows
 1. `data_fetch.py` logs in to ESSL and, for each of the 21 locations, downloads the *Daily Attendance
-   Report* (CSV) for the **last 40 days ending today**.
+   Report* (CSV) for the **last 40 days ending today**. ALIMS locations (Manjeri, Kozhikode, Thrissur,
+   and Trivandrum) use `ALIMS_ESSL_URL`; every other location uses `ESSL_URL`.
 2. Each branch table is **replaced** with the fresh rows in one transaction (old rows deleted + new rows
    inserted together, so the dashboard never sees a half-empty table). An empty or unreadable report never
    wipes a table.
@@ -20,7 +21,9 @@ Archive = cleanup only). It can also be run on its own, e.g. from cron: `python 
 ## Setup
 1. In the Neon SQL Editor run `attendance_tables.sql` (click **Run**, not Explain). It creates the 21 tables.
 2. `pip install -r requirements.txt` and `playwright install chromium` (the Docker image already has it).
-3. Copy `.env.example` to `.env` and set `DATABASE_URL`, `ESSL_USER`, `ESSL_PASS`.
+3. Copy `.env.example` to `.env` and set `DATABASE_URL`, `ESSL_USER`, `ESSL_PASS`. Set
+   `ALIMS_ESSL_URL` if the ALIMS account is not at the default
+   `http://www.esslcloud.com/Alims/`.
 4. `python app.py` -> http://localhost:8080. Production: `gunicorn -w 1 -b 0.0.0.0:8080 app:app`
    (keep a single worker so the daily scheduler and in-memory cache run once).
 
