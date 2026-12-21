@@ -459,6 +459,23 @@ def create_app():
                     yield event("log", {"message": line.rstrip()})
                 return_code = process.wait()
                 if return_code:
+                    try:
+                        rows, branches = neon_sync.sync()
+                        _bump_version()
+                        yield event("log", {
+                            "message": (
+                                f"Dashboard refreshed from partial fetch: {rows} rows "
+                                f"across {branches} branches."
+                            )
+                        })
+                    except Exception as refresh_error:
+                        log.exception("Could not refresh dashboard after partial ESSL fetch")
+                        yield event("log", {
+                            "message": (
+                                "Dashboard refresh after partial fetch failed: "
+                                f"{refresh_error}"
+                            )
+                        })
                     yield event("done", {
                         "ok": False,
                         "message": f"Fetch failed (exit code {return_code}). Click Fetch Data again to retry remaining locations.",

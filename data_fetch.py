@@ -47,6 +47,10 @@ ALL_LOCATIONS = list(dict.fromkeys([*LOCATION_MAP, *ALIMS_LOCATIONS]))
 PROGRESS_FILE = BASE_DIR / ".data_fetch_progress.json"
 
 
+class NoRecordsFound(RuntimeError):
+    """ESSL generated no report rows for the requested location/date window."""
+
+
 # ---------------------------------------------------------------- progress (resume after failure)
 def _save_progress(window, remaining, fetch_complete=False):
     state = {
@@ -132,12 +136,35 @@ def tick(frame, text):
 
 
 def select_location(frame, loc):
+    employee_location = frame.locator(
+        "select[id$='_drp_EmployeeLocation'], select[name$='$drp_EmployeeLocation']"
+    )
+    if employee_location.count():
+        select = employee_location.first
+        deadline = monotonic() + 30
+        while not select.is_enabled() and monotonic() < deadline:
+            frame.wait_for_timeout(250)
+        if not select.is_enabled():
+            raise RuntimeError(
+                f"ESSL location dropdown stayed disabled after enabling Filter Employee "
+                f"for '{loc}'."
+            )
+        options = [option.strip() for option in select.locator("option").all_inner_texts()]
+        for option in options:
+            if option.casefold() == loc.casefold():
+                select.select_option(label=option)
+                return option
+        raise RuntimeError(f"Location '{loc}' not found in the ESSL employee-location dropdown.")
+
     selects = frame.locator("select")
     for i in range(selects.count()):
-        options = [o.strip() for o in selects.nth(i).locator("option").all_inner_texts()]
+        select = selects.nth(i)
+        if not select.is_enabled():
+            continue
+        options = [o.strip() for o in select.locator("option").all_inner_texts()]
         for opt in options:
             if opt.lower() == loc.lower():
-                selects.nth(i).select_option(label=opt)
+                select.select_option(label=opt)
                 return opt
     raise RuntimeError(f"Location '{loc}' not found in ESSL dropdown")
 
@@ -234,25 +261,43 @@ def download_for_location(page, loc, path, start, end):
     frame.locator("select:has(option:text-is('CSV Export'))").first.select_option(label="CSV Export")
 
     # 4. Generate and catch the download
-    try:
-        with page.expect_download(timeout=180000) as d:
-            frame.get_by_text("Generate Report").first.click()
-    except Exception:
-        err = ""
-        try:
-            body = frame.locator("body").inner_text()
-            m = re.search(r"Error:.*", body)
-            err = m.group(0) if m else ""
-        except Exception:
-            pass
-        raise RuntimeError(f"No download. Form message: {err or 'none'}")
-    d.value.save_as(path)
+    download = _wait_for_report_download(page, frame, loc, start, end)
+    download.save_as(path)
     print(f"Downloaded {start} to {end}:", path)
 
 
 def _read_csv(path):
     return pd.read_csv(path, dtype=str, keep_default_na=False,
                        encoding="utf-8-sig", encoding_errors="replace")
+
+
+def _wait_for_report_download(page, frame, loc, start, end):
+    downloads = []
+
+    def capture_download(download):
+        downloads.append(download)
+
+    page.on("download", capture_download)
+    try:
+        frame.get_by_text("Generate Report").first.click()
+        deadline = monotonic() + 180
+        while monotonic() < deadline:
+            if downloads:
+                return downloads[0]
+            body = frame.locator("body").inner_text(timeout=5000)
+            if downloads:
+                return downloads[0]
+            if re.search(r"\bno\s+record\s+found\b", body, flags=re.IGNORECASE):
+                raise NoRecordsFound(
+                    f"ESSL returned no records for {loc} from {start} through {end}."
+                )
+            error = re.search(r"Error:.*", body)
+            if error:
+                raise RuntimeError(f"No download. Form message: {error.group(0)}")
+            page.wait_for_timeout(250)
+        raise RuntimeError("No download after waiting 180 seconds for the ESSL report.")
+    finally:
+        page.remove_listener("download", capture_download)
 
 
 # ---------------------------------------------------------------- Neon
@@ -362,20 +407,30 @@ def run(retain_progress=False):
                         for piece_start, piece_end in pieces:
                             path = BASE_DIR / f"report_{safe}.csv"
                             try:
-                                download_for_location(
-                                    page,
-                                    essl_loc,
-                                    str(path),
-                                    piece_start,
-                                    piece_end,
-                                )
+                                try:
+                                    download_for_location(
+                                        page,
+                                        essl_loc,
+                                        str(path),
+                                        piece_start,
+                                        piece_end,
+                                    )
+                                except NoRecordsFound as error:
+                                    print(str(error), flush=True)
+                                    continue
                                 frames.append(_read_csv(path))
                             finally:
                                 path.unlink(missing_ok=True)
                                 print("CSV removed:", path.name)
-                        df = pd.concat(frames, ignore_index=True)
-                        print(f"{essl_loc} -> {tab}: {len(df)} rows for {window}")
-                        push_to_neon(tab, df)
+                        if frames:
+                            df = pd.concat(frames, ignore_index=True)
+                            print(f"{essl_loc} -> {tab}: {len(df)} rows for {window}")
+                            push_to_neon(tab, df)
+                        else:
+                            print(
+                                f"{essl_loc}: ESSL returned no records for {window}; "
+                                f"existing data in '{db.table_name(tab)}' kept."
+                            )
                         pending_locations.remove(essl_loc)
                         _save_progress(window, pending_locations)
                         print(f"Completed {essl_loc}.", flush=True)

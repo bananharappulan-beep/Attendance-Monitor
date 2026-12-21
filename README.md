@@ -8,7 +8,8 @@ ESSL -> **Neon** (one table per branch) -> dashboard. Google Sheets is no longer
    and `Manjeri`) use the hard-coded ALIMS URL; every other location uses `ESSL_URL`.
 2. Each branch table is **replaced** with the fresh rows in one transaction (old rows deleted + new rows
    inserted together, so the dashboard never sees a half-empty table). An empty or unreadable report never
-   wipes a table.
+   wipes a table. ESSL's explicit "No Record Found" response is treated as an empty date window and does not
+   replace that location's existing rows (normal retention cleanup still applies).
 3. **Daily cleanup:** after the fetch, every table is trimmed of rows older than the 40-day window.
 4. `neon_sync.py` reads the tables for the dashboard. The P/H/A matrix is calculated from the stored punch
    rows (P = more than 5h, H = 4h through 5h, A = less than 4h / no record / punch-in after 14:00), so
