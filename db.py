@@ -228,8 +228,11 @@ MAX_LENGTH = {          # VARCHAR sizes in attendance_tables.sql
 # ESSL CSV header (lower-case, single spaces)  ->  table column
 HEADER_ALIASES = {
     "date": "attendance_date",
+    "attendance date": "attendance_date",
     "employee code": "employee_code",
+    "e code": "employee_code",
     "employee name": "employee_name",
+    "name": "employee_name",
     "company": "company",
     "department": "department",
     "category": "category",
@@ -239,15 +242,22 @@ HEADER_ALIASES = {
     "team": "team",
     "shift": "shift",
     "in time": "in_time",
+    "intime": "in_time",
     "punch in time": "in_time",
     "out time": "out_time",
+    "outtime": "out_time",
     "punch out time": "out_time",
     "duration": "duration",
+    "work dur": "duration",
+    "work duration": "duration",
+    "tot dur": "duration",
+    "total duration": "duration",
     "late by": "late_by",
     "early by": "early_by",
     "status": "status",
     "punch records": "punch_records",
     "overtime": "overtime",
+    "ot": "overtime",
 }
 
 

@@ -104,6 +104,22 @@ def _windows(start, end, chunk_days):
 
 # ---------------------------------------------------------------- ESSL browser steps
 def open_report_form(page):
+    for frame in page.frames:
+        try:
+            generate = frame.get_by_text("Generate Report")
+            location = frame.locator(
+                "select[id$='_drp_EmployeeLocation'], select[name$='$drp_EmployeeLocation']"
+            )
+            if generate.count() and generate.is_visible() and location.count():
+                return frame
+        except PlaywrightError as error:
+            message = str(error)
+            if (
+                "Execution context was destroyed" not in message
+                and "Frame was detached" not in message
+            ):
+                raise
+
     page.get_by_text("Reports", exact=True).first.hover()
     page.wait_for_timeout(1500)
     item = page.locator("td.easyMenuItemContentCell",
@@ -128,9 +144,11 @@ def open_report_form(page):
 
 def tick(frame, text):
     """Tick a checkbox by its label text (does nothing if already ticked)."""
-    try:
-        frame.get_by_label(text).first.check(timeout=3000)
-    except Exception:
+    checkbox = frame.get_by_label(text).first
+    if checkbox.count():
+        if not checkbox.is_checked():
+            checkbox.check(timeout=3000)
+    else:
         frame.get_by_text(text).first.click()
     frame.wait_for_timeout(1000)
 

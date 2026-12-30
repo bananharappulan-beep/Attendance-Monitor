@@ -4,6 +4,54 @@ from unittest.mock import Mock
 import data_fetch
 
 
+class CheckboxTests(unittest.TestCase):
+    def test_does_not_toggle_an_already_checked_filter(self):
+        checkbox = Mock()
+        checkbox.count.return_value = 1
+        checkbox.is_checked.return_value = True
+        labeled = Mock()
+        labeled.first = checkbox
+        frame = Mock()
+        frame.get_by_label.return_value = labeled
+
+        data_fetch.tick(frame, "Filter Employee")
+
+        checkbox.check.assert_not_called()
+        frame.get_by_text.assert_not_called()
+
+    def test_checks_an_unchecked_filter(self):
+        checkbox = Mock()
+        checkbox.count.return_value = 1
+        checkbox.is_checked.return_value = False
+        labeled = Mock()
+        labeled.first = checkbox
+        frame = Mock()
+        frame.get_by_label.return_value = labeled
+
+        data_fetch.tick(frame, "Filter Employee")
+
+        checkbox.check.assert_called_once_with(timeout=3000)
+
+
+class ReportFormTests(unittest.TestCase):
+    def test_reuses_visible_report_form(self):
+        generate = Mock()
+        generate.count.return_value = 1
+        generate.is_visible.return_value = True
+        location = Mock()
+        location.count.return_value = 1
+        frame = Mock()
+        frame.get_by_text.return_value = generate
+        frame.locator.return_value = location
+        page = Mock()
+        page.frames = [frame]
+
+        result = data_fetch.open_report_form(page)
+
+        self.assertIs(result, frame)
+        page.get_by_text.assert_not_called()
+
+
 class SelectLocationTests(unittest.TestCase):
     def test_waits_until_employee_location_dropdown_is_enabled(self):
         location_select = Mock()
