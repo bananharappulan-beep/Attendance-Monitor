@@ -11,7 +11,6 @@ ESSL -> Neon runs every day at FETCH_HOUR:FETCH_MINUTE (last N days, old rows cl
 developer in Sync -> Fetch Days, default FETCH_DAYS) and can
 also be started manually by a developer from the Sync sidebar.
 """
-import copy
 import gzip
 import hashlib
 import json
@@ -41,13 +40,12 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("attendance")
 _sync_action_lock = threading.Lock()
 
-# ---------- Data version + backend cache ----------
-# Everything read from Neon is cached in memory and kept until the stored data changes.
+# ---------- Data version ----------
 # Every place that changes the data (daily ESSL fetch, manual fetch, sync, refresh, cleanup)
-# calls _bump_version(), which drops the cache and gives the front end a new version id.
+# calls _bump_version(), which gives the front end a new version id. Neon data is cached once in
+# neon_sync instead of being copied into a second application-level cache.
 _version_lock = threading.Lock()
 _version = uuid.uuid4().hex
-_cache = {}
 
 
 def _data_version():
@@ -55,23 +53,9 @@ def _data_version():
 
 
 def _bump_version():
-    global _version
     with _version_lock:
         _version = uuid.uuid4().hex
-        _cache.clear()
     log.info("Data changed -> cache cleared (version %s).", _version[:8])
-
-
-def _cached(key, loader):
-    version = _version
-    cache_key = (version,) + tuple(key)
-    if cache_key in _cache:
-        return _cache[cache_key]
-    value = loader()
-    with _version_lock:
-        if version == _version:         # data did not change while loading
-            _cache[cache_key] = value
-    return value
 
 
 def _compress_json_response(response):
@@ -188,7 +172,7 @@ def create_app():
     def branches():
         try:
             return jsonify(auth.filter_branches(
-                auth.current_user(), _cached(("branches",), neon_sync.get_branches)))
+                auth.current_user(), neon_sync.get_branches()))
         except Exception as e:
             return jsonify({"error": str(e)})
 
@@ -200,9 +184,9 @@ def create_app():
         if not auth.can_view_tab(user, "daily", "summary", "punchin") or not auth.branch_allowed(user, branch):
             return _deny()
         try:
-            rows = _cached(("data", branch), lambda: neon_sync.get_branch_data(branch))
+            rows = neon_sync.get_branch_data(branch)
             if not auth.can_change_date(user):
-                rows = auth.latest_date_only(copy.deepcopy(rows))   # date locked -> latest day only
+                rows = auth.latest_date_only(rows)   # date locked -> latest day only
             return jsonify(rows)
         except Exception as e:
             return jsonify({"error": str(e)})
@@ -219,12 +203,9 @@ def create_app():
         try:
             result = {}
             for branch in branches:
-                rows = _cached(
-                    ("data", branch),
-                    lambda branch=branch: neon_sync.get_branch_data(branch),
-                )
+                rows = neon_sync.get_branch_data(branch)
                 if not auth.can_change_date(user):
-                    rows = auth.latest_date_only(copy.deepcopy(rows))
+                    rows = auth.latest_date_only(rows)
                 result[branch] = rows
             return jsonify(result)
         except Exception as e:
@@ -253,9 +234,9 @@ def create_app():
             empty_matrix = _empty_matrix_for_branch(branch)
             if empty_matrix is not None:
                 return jsonify(empty_matrix)
-            result = _cached(("matrix", branch), lambda: neon_sync.get_status_matrix(branch))
+            result = neon_sync.get_status_matrix(branch)
             if not auth.can_change_date(user):
-                result = auth.limit_matrix_to_latest_month(copy.deepcopy(result))
+                result = auth.limit_matrix_to_latest_month(result)
             return jsonify(result)
         except Exception as e:
             return jsonify({"error": str(e)})
@@ -271,7 +252,7 @@ def create_app():
             empty_matrix = _empty_matrix_for_branch(branch)
             if empty_matrix is not None:
                 return jsonify(empty_matrix)
-            matrix = _cached(("saved", branch), lambda: neon_sync.get_saved_matrix(branch))
+            matrix = neon_sync.get_saved_matrix(branch)
             latest_status_date = max(
                 (
                     day
@@ -317,7 +298,7 @@ def create_app():
             empty_matrix = _empty_matrix_for_branch(branch)
             if empty_matrix is not None:
                 return jsonify(empty_matrix)
-            return jsonify(_cached(("saved", branch), lambda: neon_sync.get_saved_matrix(branch)))
+            return jsonify(neon_sync.get_saved_matrix(branch))
         except Exception as e:
             log.exception("Attendance matrix fetch failed")
             return jsonify({"error": str(e)}), 500
@@ -340,9 +321,7 @@ def create_app():
                     output_branches.append(branch)
                 else:
                     matrices[branch] = empty_matrix
-            matrices.update(_cached(
-                ("saved-many",) + tuple(output_branches),
-                lambda: neon_sync.get_saved_matrices(output_branches)))
+            matrices.update(neon_sync.get_saved_matrices(output_branches))
             return jsonify(matrices)
         except Exception as e:
             log.exception("Attendance matrices fetch failed")

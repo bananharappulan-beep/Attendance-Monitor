@@ -340,12 +340,12 @@ def get_branches():
 
 
 def get_branch_data(branch):
-    return [dict(r) for r in _source().get(branch, [])]
+    return _source().get(branch, [])
 
 
 def get_all():
-    """{branch: rows} - used by report.py."""
-    return {branch: [dict(r) for r in rows] for branch, rows in _source().items()}
+    """{branch: rows} - used read-only by report.py."""
+    return _source()
 
 
 def get_saved_matrices(branches):
